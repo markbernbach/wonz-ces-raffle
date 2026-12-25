@@ -19,7 +19,12 @@ export interface SmashHooks {
   onWindup?: () => void;
 }
 
-const GOLD = ["#FFE8A3", "#F5D78E", "#D4AF37", "#E8A33D", "#B89D73", "#F2EBE0", "#FFFFFF", "#22E8E0"];
+const GOLD = ["#FFF8DC", "#FFE08A", "#F2C14E", "#C9963A", "#8A6420", "#FFE9A8", "#FFFFFF"];
+const NAVY = ["#3E7BB8", "#1E548C", "#0F3E6E", "#082A4E", "#051A30", "#E8C77A", "#FFE08A"];
+
+function eggPalette(target: HTMLElement): string[] {
+  return target.classList.contains("egg-navy") ? NAVY : GOLD;
+}
 
 function wait(ms: number): Promise<void> {
   return new Promise((resolve) => window.setTimeout(resolve, ms));
@@ -294,6 +299,7 @@ export class GoldenEggStage {
     const ctx = canvas?.getContext("2d");
     if (!canvas || !ctx) return;
     const { cx, cy, width, height } = this.eggCenter(target);
+    const palette = eggPalette(target);
     const bits = Array.from({ length: count }, (_, index) => {
       const angle = Math.random() * Math.PI * 2;
       const speed = 2.8 + Math.random() * 6.4;
@@ -303,7 +309,7 @@ export class GoldenEggStage {
         vx: Math.cos(angle) * speed,
         vy: Math.sin(angle) * speed - 1.4,
         life: 1,
-        color: GOLD[index % GOLD.length],
+        color: palette[index % palette.length],
         size: 1.6 + Math.random() * 2.8,
       };
     });
@@ -335,6 +341,7 @@ export class GoldenEggStage {
     if (!canvas || !ctx) return;
     const { cx, cy, width, height } = this.eggCenter(target);
 
+    const palette = eggPalette(target);
     const shards: Shard[] = Array.from({ length: 64 }, (_, index) => {
       const angle = (Math.PI * 2 * index) / 64 + Math.random() * 0.28;
       const speed = 7.2 + Math.random() * 12.4;
@@ -347,7 +354,7 @@ export class GoldenEggStage {
         vr: (Math.random() - 0.5) * 0.55,
         w: 8 + Math.random() * 14,
         h: 4 + Math.random() * 9,
-        color: GOLD[index % GOLD.length],
+        color: palette[index % palette.length],
         life: 1,
       };
     });
@@ -435,11 +442,15 @@ export class GoldenEggStage {
 export function eggGridHtml(labelFor: (index: number) => string): string {
   return Array.from({ length: 6 }, (_, index) => {
     return `
-      <button class="egg" type="button" data-egg="${index}" aria-label="${labelFor(index)}">
+      <button class="egg ${index % 2 === 0 ? "egg-gold" : "egg-navy"}" type="button" data-egg="${index}" aria-label="${labelFor(index)}">
         <span class="egg-aura" aria-hidden="true"></span>
         <span class="egg-body" aria-hidden="true">
           <span class="egg-core"></span>
+          <span class="egg-ribbon"></span>
+          <span class="egg-specular"></span>
           <span class="egg-sheen"></span>
+          <span class="egg-shell egg-shell-left"></span>
+          <span class="egg-shell egg-shell-right"></span>
           <span class="egg-crack egg-crack-a"></span>
           <span class="egg-crack egg-crack-b"></span>
           <span class="egg-crack egg-crack-c"></span>

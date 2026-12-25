@@ -144,6 +144,12 @@ if (theme !== "#051A30") throw new Error(`theme-color ${theme}`);
 
 const eggCount = await page.locator(".egg").count();
 if (eggCount !== 6) throw new Error(`Expected 6 golden eggs, got ${eggCount}`);
+if ((await page.locator(".egg-gold").count()) !== 3 || (await page.locator(".egg-navy").count()) !== 3) {
+  throw new Error("International eggs are not alternating gold and navy");
+}
+if ((await page.locator(".egg-stage-card .egg-sunburst").count()) !== 1) {
+  throw new Error("International sunburst stage card missing");
+}
 const intlThumb = await page.evaluate(() => {
   const wrap = document.querySelector(".banner-thumb");
   const img = document.querySelector(".banner-thumb img");
@@ -168,7 +174,7 @@ if (Math.abs(intlThumb.imgW - intlThumb.wrapW) > 1 || Math.abs(intlThumb.imgH - 
   throw new Error(`International thumbnail image does not fill wrapper: ${JSON.stringify(intlThumb)}`);
 }
 const intlHome = await page.locator("body").innerText();
-if (!intlHome.includes("SMASH A GOLDEN EGG") || !intlHome.includes("Tap an egg to smash")) {
+if (!intlHome.includes("SMASH A GOLDEN EGG") || !intlHome.includes("Pick any golden egg — every egg wins!")) {
   throw new Error("International golden egg copy missing");
 }
 if (intlHome.includes("SPIN") || intlHome.includes("Spin to reveal")) {
@@ -417,13 +423,19 @@ if (cnApple.capable !== "yes" || cnApple.status !== "black-translucent" || !cnAp
   throw new Error(`Domestic Apple install tags missing: ${JSON.stringify(cnApple)}`);
 }
 const cnHome = await page.locator("body").innerText();
-if (!cnHome.includes("一键砸金蛋开盲盒") || !cnHome.includes("点击任意金蛋开盲盒")) {
+if (!cnHome.includes("一键砸金蛋开盲盒") || !cnHome.includes("任选一颗盲盒金蛋 · 100% 中奖")) {
   throw new Error("Domestic golden egg copy missing");
 }
 if (cnHome.includes("SPIN") || cnHome.includes("International") || cnHome.includes("转盘") || cnHome.includes("开始抽奖")) {
   throw new Error("Domestic edition leaked English chrome or spin-wheel copy");
 }
 if ((await page.locator(".egg").count()) !== 6) throw new Error("Domestic golden eggs missing");
+if ((await page.locator(".egg-gold").count()) !== 3 || (await page.locator(".egg-navy").count()) !== 3) {
+  throw new Error("Domestic eggs are not alternating gold and navy");
+}
+if ((await page.locator(".egg-stage-card .egg-sunburst").count()) !== 1) {
+  throw new Error("Domestic sunburst stage card missing");
+}
 
 await page.click("#spin");
 await page.waitForSelector(".smash-charge-label", { timeout: 4000 });
@@ -567,6 +579,38 @@ if (errors.length) {
   throw new Error(errors.join("\n"));
 }
 
+async function assertIphone8Home(edition) {
+  const phone = await browser.newContext({
+    viewport: { width: 375, height: 667 },
+    deviceScaleFactor: 2,
+    isMobile: true,
+    hasTouch: true,
+  });
+  const phonePage = await phone.newPage();
+  await phonePage.goto(`${BASE}/${edition}/`, { waitUntil: "networkidle" });
+  await phonePage.waitForSelector("#spin");
+  const metrics = await phonePage.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    innerWidth: window.innerWidth,
+    scrollHeight: document.documentElement.scrollHeight,
+    innerHeight: window.innerHeight,
+    hint: document.querySelector(".egg-hint")?.textContent ?? "",
+    card: Boolean(document.querySelector(".egg-stage-card")),
+    eggs: document.querySelectorAll(".egg").length,
+  }));
+  if (metrics.scrollWidth > metrics.innerWidth) {
+    throw new Error(`${edition} iPhone 8 home overflows horizontally: ${JSON.stringify(metrics)}`);
+  }
+  if (metrics.scrollHeight > metrics.innerHeight + 8) {
+    throw new Error(`${edition} iPhone 8 home overflows vertically: ${JSON.stringify(metrics)}`);
+  }
+  await phonePage.screenshot({
+    path: `${ARTIFACTS}/${edition}_iphone8_home.png`,
+    fullPage: false,
+  });
+  await phone.close();
+}
+
 async function assertIphone8WinModal(edition) {
   const phone = await browser.newContext({
     viewport: { width: 375, height: 667 },
@@ -660,6 +704,8 @@ async function assertIphone8WinModal(edition) {
   await phone.close();
 }
 
+await assertIphone8Home("intl");
+await assertIphone8Home("cn");
 await assertIphone8WinModal("intl");
 await assertIphone8WinModal("cn");
 
