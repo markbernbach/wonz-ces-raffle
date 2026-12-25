@@ -307,10 +307,12 @@ function showResult(record: DrawRecord, prize: Prize, style: RevealStyle): void 
   overlay.classList.add(`hype-${tier}`, `reveal-${style}`);
   overlay.dataset.revealStyle = style;
   overlay.innerHTML = `
-    <div class="god-rays" aria-hidden="true"></div>
-    <div class="god-rays god-rays-alt" aria-hidden="true"></div>
-    <div class="shockwave" aria-hidden="true"></div>
-    <div class="shockwave shockwave-gold" aria-hidden="true"></div>
+    <div class="win-fx" aria-hidden="true">
+      <div class="god-rays"></div>
+      <div class="god-rays god-rays-alt"></div>
+      <div class="shockwave"></div>
+      <div class="shockwave shockwave-gold"></div>
+    </div>
     <div class="hype-banner shimmer">${escapeHtml(hypeCopy(prize))}</div>
     <div class="marquee-frame">
       <div class="marquee-lights" aria-hidden="true">${Array.from({ length: 18 }, () => "<span></span>").join("")}</div>

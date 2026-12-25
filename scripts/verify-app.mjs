@@ -545,7 +545,7 @@ const sw = await page.evaluate(async () => {
       setTimeout(resolve, 4000);
     });
   }
-  const cache = await caches.open("wonz-ces-raffle-v9");
+  const cache = await caches.open("wonz-ces-raffle-v10");
   const keys = await cache.keys();
   return { ok: worker.state === "activated", state: worker.state, cached: keys.length };
 });
@@ -556,6 +556,102 @@ if (errors.length) {
   console.log("page errors", errors);
   throw new Error(errors.join("\n"));
 }
+
+async function assertIphone8WinModal(edition) {
+  const phone = await browser.newContext({
+    viewport: { width: 375, height: 667 },
+    deviceScaleFactor: 2,
+    isMobile: true,
+    hasTouch: true,
+  });
+  const phonePage = await phone.newPage();
+  await phonePage.goto(`${BASE}/${edition}/`, { waitUntil: "networkidle" });
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    await phonePage.evaluate(() => {
+      localStorage.clear();
+      sessionStorage.clear();
+    });
+    await phonePage.reload({ waitUntil: "networkidle" });
+    await phonePage.click("#spin");
+    await phonePage.waitForSelector("#result", { timeout: 15000 });
+    await phonePage.waitForTimeout(1100);
+    if ((await phonePage.locator("#qr").count()) === 1) break;
+    await phonePage.locator("#close-result").click();
+    await phonePage.waitForSelector("#spin");
+  }
+  if ((await phonePage.locator("#qr").count()) !== 1) {
+    throw new Error(`${edition} iPhone 8 check never landed on a coupon QR`);
+  }
+  const metrics = await phonePage.evaluate(() => {
+    const measure = (selector) => {
+      const el = document.querySelector(selector);
+      if (!el) return null;
+      return {
+        scrollWidth: el.scrollWidth,
+        clientWidth: el.clientWidth,
+        scrollHeight: el.scrollHeight,
+        clientHeight: el.clientHeight,
+        overflowX: getComputedStyle(el).overflowX,
+        overflowY: getComputedStyle(el).overflowY,
+      };
+    };
+    const card = document.querySelector(".win-sheet");
+    const qr = document.querySelector("#qr");
+    const stamp = document.querySelector(".lucky-stamp");
+    return {
+      docScroll: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+      overlay: measure("#result"),
+      card: measure(".win-sheet"),
+      qrBox: measure(".qr-wrap"),
+      codeBox: measure(".code-box"),
+      cardOverflow: card ? getComputedStyle(card).overflow : "",
+      qrFits: qr ? qr.getBoundingClientRect().width <= (qr.parentElement?.clientWidth ?? 0) + 1 : false,
+      stampInside:
+        stamp && card
+          ? stamp.getBoundingClientRect().right <= card.getBoundingClientRect().right + 1 &&
+            stamp.getBoundingClientRect().left >= card.getBoundingClientRect().left - 1
+          : false,
+      qrVisible: qr
+        ? qr.getBoundingClientRect().bottom <= window.innerHeight + 1 &&
+          qr.getBoundingClientRect().top >= 0
+        : false,
+    };
+  });
+  const fits = (box) => box && box.scrollWidth <= box.clientWidth && box.scrollHeight <= box.clientHeight;
+  if (metrics.docScroll > metrics.innerWidth) {
+    throw new Error(`${edition} document overflows horizontally: ${JSON.stringify(metrics)}`);
+  }
+  if (!metrics.overlay || metrics.overlay.scrollWidth > metrics.overlay.clientWidth) {
+    throw new Error(`${edition} win modal overflows horizontally: ${JSON.stringify(metrics.overlay)}`);
+  }
+  if (metrics.overlay.overflowX !== "hidden") {
+    throw new Error(`${edition} win modal allows horizontal scroll: ${JSON.stringify(metrics.overlay)}`);
+  }
+  if (!fits(metrics.card) || metrics.cardOverflow !== "hidden") {
+    throw new Error(`${edition} prize card still scrolls: ${JSON.stringify(metrics.card)}`);
+  }
+  if (metrics.card.overflowY !== "hidden" || metrics.card.overflowX !== "hidden") {
+    throw new Error(`${edition} prize card overflow is not clipped: ${JSON.stringify(metrics.card)}`);
+  }
+  if (!metrics.qrBox || metrics.qrBox.scrollWidth > metrics.qrBox.clientWidth) {
+    throw new Error(`${edition} QR box overflows horizontally: ${JSON.stringify(metrics.qrBox)}`);
+  }
+  if (!metrics.codeBox || metrics.codeBox.scrollWidth > metrics.codeBox.clientWidth) {
+    throw new Error(`${edition} code box overflows horizontally: ${JSON.stringify(metrics.codeBox)}`);
+  }
+  if (!metrics.qrFits || !metrics.stampInside || !metrics.qrVisible) {
+    throw new Error(`${edition} iPhone 8 win layout failed: ${JSON.stringify(metrics)}`);
+  }
+  await phonePage.screenshot({
+    path: `${ARTIFACTS}/${edition}_iphone8_win_modal.png`,
+    fullPage: false,
+  });
+  await phone.close();
+}
+
+await assertIphone8WinModal("intl");
+await assertIphone8WinModal("cn");
 
 await writeFile(`${OUT}/result.json`, JSON.stringify({ ok: true, intlCode, sw }, null, 2));
 const video = page.video();
