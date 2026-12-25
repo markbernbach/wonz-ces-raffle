@@ -133,18 +133,8 @@ function renderShell(): void {
           <button class="icon-btn" id="settings" type="button" aria-label="${text.settings}">${escapeHtml(text.settings)}</button>
         </div>
       </header>
-      <section class="banner">
-        <span class="banner-thumb">
-          <img src="${productSrc(null)}" alt="${escapeHtml(edition === "cn" ? text.productCn : text.productIntl)}" />
-        </span>
-        <div>
-          <h1>${escapeHtml(edition === "cn" ? text.productCn : text.productIntl)}</h1>
-          <p>${escapeHtml(text.tagline)}</p>
-        </div>
-      </section>
-      <p class="mantra">${escapeHtml(text.mantra)}</p>
-      <p class="egg-hint">${escapeHtml(text.eggHint)}</p>
       <section class="stage egg-stage" id="egg-stage">
+        <p class="egg-hint">${escapeHtml(text.eggHint)}</p>
         <div class="egg-stage-card">
           <div class="egg-sunburst" aria-hidden="true"></div>
           <div class="egg-grid" id="egg-grid">

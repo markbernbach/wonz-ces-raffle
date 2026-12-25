@@ -97,6 +97,22 @@ async function assertBrandLogo(selector, label) {
   }
 }
 
+async function assertHeaderSubtitle(expected, label) {
+  const subtitle = (await page.locator(".logo span").innerText()).trim();
+  if (subtitle !== expected) {
+    throw new Error(`${label} header subtitle ${subtitle}`);
+  }
+  if (/INTERNATIONAL|国际|国内|China|Domestic/i.test(subtitle)) {
+    throw new Error(`${label} header still shows a region suffix: ${subtitle}`);
+  }
+}
+
+async function assertNoProductBanner(label) {
+  if ((await page.locator(".banner, .banner-thumb").count()) !== 0) {
+    throw new Error(`${label} still shows the product banner card`);
+  }
+}
+
 await page.goto(`${BASE}/`, { waitUntil: "networkidle" });
 await page.waitForSelector(".launcher");
 await assertBrandLogo(".launcher-logo", "Launcher");
@@ -116,11 +132,9 @@ if (!launcherText.includes("温致安睡仪") || !launcherText.includes("温致�
 await page.goto(`${BASE}/intl/`, { waitUntil: "networkidle" });
 await page.waitForSelector("#spin");
 await assertBrandLogo(".logo-mark", "International");
+await assertHeaderSubtitle("CES · Jan 6–9", "International");
+await assertNoProductBanner("International home");
 await assertNoModelCodes("International home");
-const intlProduct = await page.locator(".banner h1").innerText();
-if (intlProduct.trim() !== "WONZ® ta-VNS Massage Device") {
-  throw new Error(`International product card ${intlProduct}`);
-}
 await shot("01-intl-home");
 await page.screenshot({ path: `${ARTIFACTS}/intl_home_no_model_codes.png`, fullPage: false });
 
@@ -149,29 +163,6 @@ if ((await page.locator(".egg-gold").count()) !== 3 || (await page.locator(".egg
 }
 if ((await page.locator(".egg-stage-card .egg-sunburst").count()) !== 1) {
   throw new Error("International sunburst stage card missing");
-}
-const intlThumb = await page.evaluate(() => {
-  const wrap = document.querySelector(".banner-thumb");
-  const img = document.querySelector(".banner-thumb img");
-  if (!wrap || !img) return null;
-  const wrapCs = getComputedStyle(wrap);
-  const imgCs = getComputedStyle(img);
-  return {
-    overflow: wrapCs.overflow,
-    radius: wrapCs.borderRadius,
-    fit: imgCs.objectFit,
-    position: imgCs.objectPosition,
-    display: imgCs.display,
-    wrapW: wrap.getBoundingClientRect().width,
-    imgW: img.getBoundingClientRect().width,
-    imgH: img.getBoundingClientRect().height,
-  };
-});
-if (!intlThumb || intlThumb.overflow !== "hidden" || intlThumb.fit !== "cover" || intlThumb.display !== "block") {
-  throw new Error(`International thumbnail not edge-to-edge: ${JSON.stringify(intlThumb)}`);
-}
-if (Math.abs(intlThumb.imgW - intlThumb.wrapW) > 1 || Math.abs(intlThumb.imgH - intlThumb.wrapW) > 1) {
-  throw new Error(`International thumbnail image does not fill wrapper: ${JSON.stringify(intlThumb)}`);
 }
 const intlHome = await page.locator("body").innerText();
 if (!intlHome.includes("SMASH A GOLDEN EGG") || !intlHome.includes("Pick any golden egg — every egg wins!")) {
@@ -384,30 +375,11 @@ await page.waitForSelector("#spin");
 await page.goto(`${BASE}/cn/`, { waitUntil: "networkidle" });
 await page.waitForSelector("#spin");
 await assertBrandLogo(".logo-mark", "Domestic");
+await assertHeaderSubtitle("CES · 1月6日–9日", "Domestic");
+await assertNoProductBanner("Domestic home");
 await assertNoModelCodes("Domestic home");
-const cnProduct = await page.locator(".banner h1").innerText();
-if (!cnProduct.includes("温致安睡仪") || !cnProduct.includes("温致解压仪")) {
-  throw new Error(`Domestic product card ${cnProduct}`);
-}
-const cnThumb = await page.locator(".banner img").getAttribute("src");
-if (!String(cnThumb).endsWith("/products/sleep-device-dark.webp")) {
-  throw new Error(`Domestic thumbnail ${cnThumb}`);
-}
-const cnThumbFit = await page.evaluate(() => {
-  const wrap = document.querySelector(".banner-thumb");
-  const img = document.querySelector(".banner-thumb img");
-  if (!wrap || !img) return null;
-  return {
-    overflow: getComputedStyle(wrap).overflow,
-    fit: getComputedStyle(img).objectFit,
-    display: getComputedStyle(img).display,
-  };
-});
-if (!cnThumbFit || cnThumbFit.overflow !== "hidden" || cnThumbFit.fit !== "cover" || cnThumbFit.display !== "block") {
-  throw new Error(`Domestic thumbnail not edge-to-edge: ${JSON.stringify(cnThumbFit)}`);
-}
 await shot("05-cn-home");
-await page.screenshot({ path: `${ARTIFACTS}/cn_home_dark_product.png`, fullPage: false });
+await page.screenshot({ path: `${ARTIFACTS}/cn_home.png`, fullPage: false });
 
 const lang = await page.evaluate(() => document.documentElement.lang);
 if (lang !== "zh-CN") throw new Error(`Expected zh-CN, got ${lang}`);
@@ -595,9 +567,35 @@ async function assertIphone8Home(edition) {
     scrollHeight: document.documentElement.scrollHeight,
     innerHeight: window.innerHeight,
     hint: document.querySelector(".egg-hint")?.textContent ?? "",
+    subtitle: document.querySelector(".logo span")?.textContent?.trim() ?? "",
+    banner: document.querySelectorAll(".banner, .banner-thumb").length,
     card: Boolean(document.querySelector(".egg-stage-card")),
     eggs: document.querySelectorAll(".egg").length,
+    leftGap: (() => {
+      const stage = document.querySelector(".egg-stage-card")?.getBoundingClientRect();
+      const egg0 = document.querySelectorAll(".egg")[0]?.getBoundingClientRect();
+      return stage && egg0 ? egg0.left - stage.left : null;
+    })(),
+    rightGap: (() => {
+      const stage = document.querySelector(".egg-stage-card")?.getBoundingClientRect();
+      const egg2 = document.querySelectorAll(".egg")[2]?.getBoundingClientRect();
+      return stage && egg2 ? stage.right - egg2.right : null;
+    })(),
+    eggWidth: document.querySelector(".egg")?.getBoundingClientRect().width ?? 0,
   }));
+  const expectedSubtitle = edition === "cn" ? "CES · 1月6日–9日" : "CES · Jan 6–9";
+  if (metrics.subtitle !== expectedSubtitle) {
+    throw new Error(`${edition} iPhone 8 header subtitle ${metrics.subtitle}`);
+  }
+  if (metrics.banner !== 0) {
+    throw new Error(`${edition} iPhone 8 still shows the product banner`);
+  }
+  if (metrics.leftGap == null || metrics.rightGap == null || Math.abs(metrics.leftGap - metrics.rightGap) > 2) {
+    throw new Error(`${edition} iPhone 8 egg grid is not centered: ${JSON.stringify(metrics)}`);
+  }
+  if (metrics.eggWidth < 60) {
+    throw new Error(`${edition} iPhone 8 eggs collapsed: ${JSON.stringify(metrics)}`);
+  }
   if (metrics.scrollWidth > metrics.innerWidth) {
     throw new Error(`${edition} iPhone 8 home overflows horizontally: ${JSON.stringify(metrics)}`);
   }

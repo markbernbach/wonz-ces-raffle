@@ -1,9 +1,7 @@
 import type { PoolId } from "./types";
 
 const en = {
-  event: "CES  ·  Jan 6–9",
-  mantra: "Make recovery a skill.",
-  tagline: "Tap an egg to smash",
+  event: "CES · Jan 6–9",
   spin: "SMASH A GOLDEN EGG",
   spinning: "SMASHING",
   eggHint: "Pick any golden egg — every egg wins!",
@@ -103,8 +101,6 @@ const en = {
   syncDone: "Pending records synced",
   pinSaved: "PIN updated",
   pinInvalid: "PIN must be 4 digits",
-  productIntl: "WONZ® ta-VNS Massage Device",
-  productCn: "温致安睡仪  ·  温致解压仪",
   emptyLog: "No draws yet.",
   claimedToggle: "Claimed",
   cancel: "Cancel",
@@ -113,9 +109,7 @@ const en = {
 };
 
 const zh: typeof en = {
-  event: "CES  ·  1月6–9日",
-  mantra: "让恢复，成为一种能力。",
-  tagline: "点击任意金蛋开盲盒",
+  event: "CES · 1月6日–9日",
   spin: "一键砸金蛋开盲盒",
   spinning: "开盲盒中",
   eggHint: "任选一颗盲盒金蛋 · 100% 中奖",
@@ -215,8 +209,6 @@ const zh: typeof en = {
   syncDone: "待同步记录已处理",
   pinSaved: "PIN 已更新",
   pinInvalid: "PIN 必须是 4 位数字",
-  productIntl: "WONZ® ta-VNS Massage Device",
-  productCn: "温致安睡仪  ·  温致解压仪",
   emptyLog: "暂无抽奖记录。",
   claimedToggle: "已发放",
   cancel: "取消",
