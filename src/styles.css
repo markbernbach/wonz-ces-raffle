@@ -273,18 +273,52 @@ button {
 }
 
 .egg-hint {
-  margin: 0 0 8px;
-  color: var(--gold-light);
+  margin: 8px 0 0;
+  color: #e8a33d;
   font-size: 13px;
-  letter-spacing: 0.06em;
+  font-weight: 600;
+  letter-spacing: 0.02em;
   text-align: center;
+  white-space: nowrap;
+}
+
+.egg-stage-card {
+  position: relative;
+  overflow: hidden;
+  width: min(92vw, 360px);
+  padding: 14px 10px 12px;
+  border-radius: 20px;
+  border: 1px solid rgba(232, 199, 122, 0.45);
+  background: radial-gradient(ellipse at 50% 40%, rgba(232, 163, 61, 0.22) 0%, rgba(15, 62, 110, 0.35) 45%, rgba(5, 26, 48, 0.9) 100%);
+}
+
+.egg-stage.is-smashing .egg-stage-card {
+  overflow: visible;
+}
+
+.egg-sunburst {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: min(360px, 135%);
+  height: min(360px, 135%);
+  border-radius: 50%;
+  pointer-events: none;
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(232, 163, 61, 0.16) 0deg 10deg,
+    transparent 10deg 30deg
+  );
+  animation: sunburst-spin 18s linear infinite;
 }
 
 .egg-grid {
+  position: relative;
+  z-index: 1;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 8px 10px;
-  width: min(92vw, 360px);
+  width: 100%;
 }
 
 .egg {
@@ -310,10 +344,11 @@ button {
 
 .egg-aura {
   position: absolute;
-  inset: 8% 10% 4%;
+  inset: 6% 8% 2%;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(245, 215, 142, 0.42), transparent 68%);
-  filter: blur(8px);
+  background: radial-gradient(circle closest-side, rgba(245, 215, 142, 0.42) 0%, rgba(232, 163, 61, 0.2) 45%, rgba(232, 163, 61, 0) 72%);
+  box-shadow: none;
+  filter: none;
   animation: egg-aura 1.8s ease-in-out infinite;
 }
 
@@ -329,12 +364,69 @@ button {
   width: 100%;
   height: 100%;
   border-radius: 50% 50% 48% 48% / 62% 62% 38% 38%;
-  background:
-    radial-gradient(circle at 32% 26%, #fff6d2 0%, #ffe8a3 16%, #f5d78e 36%, #d4af37 60%, #8a6a28 80%, #082a4e 100%);
-  box-shadow:
-    inset -10px -16px 22px rgba(2, 11, 22, 0.48),
-    inset 8px 10px 16px rgba(255, 246, 210, 0.58);
-  filter: drop-shadow(0 10px 12px rgba(2, 11, 22, 0.42));
+  box-shadow: none;
+  filter: none;
+}
+
+.egg-gold .egg-core {
+  border: 1.5px solid #ffe9a8;
+  background: radial-gradient(ellipse at 34% 26%, #fff8dc 0%, #ffe08a 14%, #f2c14e 32%, #c9963a 58%, #8a6420 82%, #5a3f10 100%);
+}
+
+.egg-navy .egg-core {
+  border: 1.5px solid #e8c77a;
+  background: radial-gradient(ellipse at 34% 26%, #3e7bb8 0%, #1e548c 22%, #0f3e6e 45%, #082a4e 70%, #051a30 100%);
+}
+
+.egg-ribbon {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 58%;
+  height: 12px;
+  opacity: 0.92;
+  clip-path: ellipse(50% 416.7% at 50% -66.7%);
+  pointer-events: none;
+}
+
+.egg-gold .egg-ribbon {
+  background: linear-gradient(180deg, #0f3e6e, #051a30);
+}
+
+.egg-navy .egg-ribbon {
+  background: linear-gradient(180deg, #ffe08a, #b8862e);
+}
+
+.egg-specular {
+  position: absolute;
+  top: 14%;
+  left: 12%;
+  width: 28%;
+  height: 18%;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.82), rgba(255, 255, 255, 0) 72%);
+  pointer-events: none;
+}
+
+.egg-shell {
+  position: absolute;
+  top: 0;
+  width: 52%;
+  height: 100%;
+  opacity: 0;
+  pointer-events: none;
+  border-radius: 50% 50% 48% 48% / 62% 62% 38% 38%;
+}
+
+.egg-shell-left { left: 0; }
+.egg-shell-right { right: 0; }
+
+.egg-gold .egg-shell {
+  background: radial-gradient(ellipse at 34% 26%, #fff8dc 0%, #f2c14e 42%, #8a6420 100%);
+}
+
+.egg-navy .egg-shell {
+  background: radial-gradient(ellipse at 34% 26%, #3e7bb8 0%, #0f3e6e 48%, #051a30 100%);
 }
 
 .egg-sheen {
@@ -364,12 +456,25 @@ button {
 .egg-q {
   position: absolute;
   left: 50%;
-  top: 46%;
+  top: 38%;
   transform: translate(-50%, -50%);
-  color: rgba(8, 42, 78, 0.55);
+  padding-bottom: 18px;
   font-size: 22px;
-  font-weight: 600;
-  text-shadow: 0 1px 0 rgba(255, 246, 210, 0.45);
+  font-weight: 800;
+}
+
+.egg-gold .egg-q {
+  color: #6b4a12;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.6);
+}
+
+.egg-navy .egg-q {
+  color: #ffe08a;
+  text-shadow: 0 0 10px rgba(255, 224, 138, 0.8);
+}
+
+.egg-navy .egg-crack {
+  background: linear-gradient(180deg, #ffe08a, #e8c77a);
 }
 
 .egg-crack {
@@ -440,7 +545,7 @@ button {
 }
 
 .egg.is-charging .egg-core {
-  filter: drop-shadow(0 0 18px rgba(34, 232, 224, 0.55)) drop-shadow(0 10px 12px rgba(2, 11, 22, 0.42));
+  filter: none;
 }
 
 .egg.is-hit .egg-body {
@@ -561,10 +666,24 @@ button {
 
 .egg.is-burst .egg-core,
 .egg.is-burst .egg-sheen,
+.egg.is-burst .egg-ribbon,
+.egg.is-burst .egg-specular,
 .egg.is-burst .egg-q {
   opacity: 0;
   transform: scale(1.25);
   transition: opacity 180ms linear, transform 180ms var(--ease-brand);
+}
+
+.egg.is-burst .egg-shell {
+  opacity: 1;
+}
+
+.egg.is-burst .egg-shell-left {
+  animation: shell-split-left 520ms var(--ease-brand) forwards;
+}
+
+.egg.is-burst .egg-shell-right {
+  animation: shell-split-right 520ms var(--ease-brand) forwards;
 }
 
 .smash-hammer {
@@ -639,6 +758,45 @@ button {
 @keyframes egg-sheen {
   0%, 55% { transform: translateX(-80%); }
   80%, 100% { transform: translateX(80%); }
+}
+
+@keyframes sunburst-spin {
+  from { transform: translate(-50%, -50%) rotate(0deg); }
+  to { transform: translate(-50%, -50%) rotate(360deg); }
+}
+
+@keyframes shell-split-left {
+  0% { transform: translate(0, 0) rotate(0deg); opacity: 1; }
+  100% { transform: translate(-42px, 18px) rotate(-28deg); opacity: 0; }
+}
+
+@keyframes shell-split-right {
+  0% { transform: translate(0, 0) rotate(0deg); opacity: 1; }
+  100% { transform: translate(42px, 18px) rotate(28deg); opacity: 0; }
+}
+
+@media (max-height: 700px) {
+  .egg-hint {
+    margin-top: 6px;
+    font-size: 12px;
+  }
+
+  .egg-stage {
+    padding: 4px 0 2px;
+  }
+
+  .egg-stage-card {
+    padding: 10px 8px 8px;
+  }
+
+  .egg {
+    max-height: min(16.5vh, 96px);
+  }
+
+  .spin-btn {
+    margin-top: 10px;
+    min-height: 50px;
+  }
 }
 
 @keyframes hammer-windup {

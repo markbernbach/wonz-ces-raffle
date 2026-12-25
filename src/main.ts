@@ -143,10 +143,13 @@ function renderShell(): void {
         </div>
       </section>
       <p class="mantra">${escapeHtml(text.mantra)}</p>
+      <p class="egg-hint">${escapeHtml(text.eggHint)}</p>
       <section class="stage egg-stage" id="egg-stage">
-        <p class="egg-hint">${escapeHtml(text.eggHint)}</p>
-        <div class="egg-grid" id="egg-grid">
-          ${eggGridHtml((index) => `${text.eggLabel} ${index + 1}`)}
+        <div class="egg-stage-card">
+          <div class="egg-sunburst" aria-hidden="true"></div>
+          <div class="egg-grid" id="egg-grid">
+            ${eggGridHtml((index) => `${text.eggLabel} ${index + 1}`)}
+          </div>
         </div>
         <button class="spin-btn smash-btn" id="spin" type="button">${escapeHtml(text.spin)}</button>
       </section>
