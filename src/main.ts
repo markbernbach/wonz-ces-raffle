@@ -1,6 +1,7 @@
 import "./styles.css";
-import { playCoinCascade, playHit, playJackpot, playWarp, playWin, unlockAudio } from "./audio";
+import { playCharge, playHit, playStyleFanfare, playStyleWhoosh, playWindup, unlockAudio } from "./audio";
 import { burstConfetti, stopConfetti } from "./confetti";
+import { nextRevealStyle, playRevealTransition, type RevealStyle } from "./reveal";
 import { eggGridHtml, GoldenEggStage } from "./eggs";
 import {
   applyDraw,
@@ -133,7 +134,9 @@ function renderShell(): void {
         </div>
       </header>
       <section class="banner">
-        <img src="${productSrc(null)}" alt="${escapeHtml(edition === "cn" ? text.productCn : text.productIntl)}" />
+        <span class="banner-thumb">
+          <img src="${productSrc(null)}" alt="${escapeHtml(edition === "cn" ? text.productCn : text.productIntl)}" />
+        </span>
         <div>
           <h1>${escapeHtml(edition === "cn" ? text.productCn : text.productIntl)}</h1>
           <p>${escapeHtml(text.tagline)}</p>
@@ -258,18 +261,24 @@ async function smash(eggIndex: number): Promise<void> {
     });
     document.body.dataset.reveal = "smash";
     await eggs.smash(eggIndex, {
+      chargingLabel: text.chargingLuck,
+      hitLabels: [text.hitCrack, text.hitClose, text.hitMega],
+      onCharge: () => playCharge(state.settings.mute),
       onHit: (level) => playHit(state.settings.mute, level),
+      onWindup: () => playWindup(state.settings.mute),
     });
-    await playRevealWarp(state.settings.mute);
-    playCoinCascade(state.settings.mute);
-    if (prize.type === "grand_prize") playJackpot(state.settings.mute);
-    else playWin(state.settings.mute, prize.id === "intl-70" || prize.id === "cn-30a");
+    const style = nextRevealStyle();
+    playStyleWhoosh(state.settings.mute, style);
+    await playRevealTransition(style, text.megaDrop);
+    playStyleFanfare(state.settings.mute, style, prize.type === "grand_prize");
+    eggs.reset();
     document.body.dataset.reveal = "modal";
-    showResult(record, prize);
+    showResult(record, prize, style);
     void syncDraw(record);
   } catch (error) {
     toast(error instanceof Error ? error.message : text.noStock);
     eggs.reset();
+    delete document.body.dataset.reveal;
   } finally {
     spinning = false;
     const spinBtn = document.querySelector<HTMLButtonElement>("#spin");
@@ -280,29 +289,7 @@ async function smash(eggIndex: number): Promise<void> {
   }
 }
 
-function playRevealWarp(muted: boolean): Promise<void> {
-  playWarp(muted);
-  document.querySelector("#reveal-warp")?.remove();
-  const warp = document.createElement("div");
-  warp.id = "reveal-warp";
-  warp.className = "reveal-warp";
-  warp.setAttribute("aria-hidden", "true");
-  warp.innerHTML = `
-    <div class="warp-tunnel"></div>
-    <div class="warp-beams"></div>
-    <div class="flare-wipe"></div>
-  `;
-  document.body.append(warp);
-  document.body.dataset.reveal = "warp";
-  return new Promise((resolve) => {
-    window.setTimeout(() => {
-      warp.remove();
-      resolve();
-    }, 760);
-  });
-}
-
-function showResult(record: DrawRecord, prize: Prize): void {
+function showResult(record: DrawRecord, prize: Prize, style: RevealStyle): void {
   const text = copy();
   const overlay = document.createElement("div");
   overlay.className = "overlay win-overlay";
@@ -317,7 +304,8 @@ function showResult(record: DrawRecord, prize: Prize): void {
         ? text.physicalBadge
         : text.couponBadge;
   const tier = hypeTier(prize);
-  overlay.classList.add(`hype-${tier}`);
+  overlay.classList.add(`hype-${tier}`, `reveal-${style}`);
+  overlay.dataset.revealStyle = style;
   overlay.innerHTML = `
     <div class="god-rays" aria-hidden="true"></div>
     <div class="god-rays god-rays-alt" aria-hidden="true"></div>
@@ -368,14 +356,15 @@ function showResult(record: DrawRecord, prize: Prize): void {
   document.body.append(overlay);
   document.body.classList.remove("win-shake");
   void document.body.offsetWidth;
-  document.body.classList.add("win-shake");
-  window.setTimeout(() => document.body.classList.remove("win-shake"), 640);
+  document.body.classList.add(style === "cascade" ? "win-shake-heavy" : "win-shake");
+  window.setTimeout(() => document.body.classList.remove("win-shake", "win-shake-heavy"), style === "cascade" ? 920 : 720);
+  navigator.vibrate?.([40, 30, 80, 30, 140]);
   const confetti = document.querySelector<HTMLCanvasElement>("#confetti");
   if (confetti) {
     confetti.classList.remove("hidden");
     const sheet = overlay.querySelector(".win-sheet");
     if (sheet) overlay.insertBefore(confetti, overlay.querySelector(".marquee-frame"));
-    burstConfetti(confetti, true);
+    burstConfetti(confetti, true, style);
   }
   void fillQr(record, prize, hideCode);
   overlay.querySelector("#contact-form")?.addEventListener("submit", (event) => {

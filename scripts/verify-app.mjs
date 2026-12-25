@@ -144,6 +144,29 @@ if (theme !== "#051A30") throw new Error(`theme-color ${theme}`);
 
 const eggCount = await page.locator(".egg").count();
 if (eggCount !== 6) throw new Error(`Expected 6 golden eggs, got ${eggCount}`);
+const intlThumb = await page.evaluate(() => {
+  const wrap = document.querySelector(".banner-thumb");
+  const img = document.querySelector(".banner-thumb img");
+  if (!wrap || !img) return null;
+  const wrapCs = getComputedStyle(wrap);
+  const imgCs = getComputedStyle(img);
+  return {
+    overflow: wrapCs.overflow,
+    radius: wrapCs.borderRadius,
+    fit: imgCs.objectFit,
+    position: imgCs.objectPosition,
+    display: imgCs.display,
+    wrapW: wrap.getBoundingClientRect().width,
+    imgW: img.getBoundingClientRect().width,
+    imgH: img.getBoundingClientRect().height,
+  };
+});
+if (!intlThumb || intlThumb.overflow !== "hidden" || intlThumb.fit !== "cover" || intlThumb.display !== "block") {
+  throw new Error(`International thumbnail not edge-to-edge: ${JSON.stringify(intlThumb)}`);
+}
+if (Math.abs(intlThumb.imgW - intlThumb.wrapW) > 1 || Math.abs(intlThumb.imgH - intlThumb.wrapW) > 1) {
+  throw new Error(`International thumbnail image does not fill wrapper: ${JSON.stringify(intlThumb)}`);
+}
 const intlHome = await page.locator("body").innerText();
 if (!intlHome.includes("SMASH A GOLDEN EGG") || !intlHome.includes("Tap an egg to smash")) {
   throw new Error("International golden egg copy missing");
@@ -164,18 +187,29 @@ await page.evaluate(() => {
   window.__warpSeen = false;
   const observer = new MutationObserver(() => {
     if (document.body.dataset.reveal === "smash") window.__smashSeen = true;
-    if (document.body.dataset.reveal === "warp") window.__warpSeen = true;
+    if (["warp", "fireworks", "lightning", "cascade"].includes(document.body.dataset.reveal ?? "")) {
+      window.__warpSeen = true;
+    }
   });
   observer.observe(document.body, { attributes: true, attributeFilter: ["data-reveal"] });
 });
 await page.click("#spin");
 await page.waitForFunction(() => window.__smashSeen === true, { timeout: 15000 });
+await page.waitForSelector(".smash-charge-label", { timeout: 2000 });
+const charging = await page.locator(".smash-charge-label").innerText();
+if (charging.trim() !== "CHARGING LUCK...") throw new Error(`International charge copy ${charging}`);
 await page.waitForTimeout(80);
+await shot("02-intl-charge");
+await page.screenshot({ path: `${ARTIFACTS}/intl_charging_luck.png`, fullPage: false });
+await page.waitForSelector(".smash-callout", { timeout: 2000 });
 await shot("02-intl-impact");
 await page.screenshot({ path: `${ARTIFACTS}/intl_golden_egg_smash.png`, fullPage: false });
 await page.waitForFunction(() => window.__warpSeen === true, { timeout: 8000 });
-await page.waitForTimeout(120);
-await page.screenshot({ path: `${ARTIFACTS}/intl_warp_tunnel.png`, fullPage: false });
+await page.waitForSelector(".reveal-teaser", { timeout: 2000 });
+const teaser = await page.locator(".reveal-teaser").innerText();
+if (teaser.trim() !== "MEGA DROP INCOMING!!") throw new Error(`International teaser ${teaser}`);
+await page.waitForTimeout(180);
+await page.screenshot({ path: `${ARTIFACTS}/intl_reveal_transition.png`, fullPage: false });
 await page.waitForSelector("#result", { timeout: 10000 });
 await page.waitForTimeout(180);
 await shot("02b-intl-pop");
@@ -204,7 +238,39 @@ if (!/JACKPOT LUCKY HIT|UNBELIEVABLE LUCK|INSANE LUCK|CES LEGEND/.test(winClasse
 if ((await page.locator(".lucky-stamp").count()) !== 1) throw new Error("Lucky stamp missing");
 if ((await page.locator(".marquee-lights span").count()) < 12) throw new Error("Marquee lights missing");
 if ((await page.locator(".prize-headline").count()) !== 1) throw new Error("Prize headline missing");
+const revealStyle = await page.locator("#result").getAttribute("data-reveal-style");
+if (!["warp", "fireworks", "lightning", "cascade"].includes(revealStyle ?? "")) {
+  throw new Error(`Unknown reveal style ${revealStyle}`);
+}
 if (winClasses.confettiParent !== "result") throw new Error("Confetti is not behind the win card");
+const stageHidden = await page.evaluate(() => {
+  const stage = document.querySelector(".egg-stage");
+  const overlay = document.querySelector("#result");
+  if (!stage || !overlay) return null;
+  const stageCs = getComputedStyle(stage);
+  const overlayCs = getComputedStyle(overlay);
+  return {
+    visibility: stageCs.visibility,
+    opacity: stageCs.opacity,
+    pointerEvents: stageCs.pointerEvents,
+    overlayZ: overlayCs.zIndex,
+    overlayIsolation: overlayCs.isolation,
+    overlayPointer: overlayCs.pointerEvents,
+    overlayOpacity: overlayCs.opacity,
+  };
+});
+if (
+  !stageHidden ||
+  stageHidden.visibility !== "hidden" ||
+  stageHidden.opacity !== "0" ||
+  stageHidden.pointerEvents !== "none" ||
+  stageHidden.overlayZ !== "60" ||
+  stageHidden.overlayIsolation !== "isolate" ||
+  stageHidden.overlayPointer !== "auto" ||
+  Number(stageHidden.overlayOpacity) < 0.99
+) {
+  throw new Error(`Win modal stacking failed: ${JSON.stringify(stageHidden)}`);
+}
 
 const resultText = await page.locator("#result").innerText();
 if (resultText.includes("Optional contact") || resultText.includes("WeChat") || resultText.includes("Email")) {
@@ -266,8 +332,17 @@ if (intlCode) {
   if ((await page.locator("#claim-btn").count()) !== 1) throw new Error("Mark Claimed missing");
 }
 
-await page.click("#close-result");
+await page.locator("#close-result").click();
 await page.waitForSelector("#spin");
+const intlStageRestored = await page.evaluate(() => {
+  const stage = document.querySelector(".egg-stage");
+  if (!stage) return null;
+  const cs = getComputedStyle(stage);
+  return { visibility: cs.visibility, opacity: cs.opacity, pointerEvents: cs.pointerEvents };
+});
+if (!intlStageRestored || intlStageRestored.visibility !== "visible" || intlStageRestored.opacity !== "1") {
+  throw new Error(`Egg stage not restored after International modal: ${JSON.stringify(intlStageRestored)}`);
+}
 
 const afterIntl = await page.evaluate(() => JSON.parse(localStorage.getItem("wonz-ces-raffle-intl-v1")));
 if (!afterIntl || afterIntl.pool.totalSpins !== 1) throw new Error("Intl spin count not persisted");
@@ -312,6 +387,19 @@ const cnThumb = await page.locator(".banner img").getAttribute("src");
 if (!String(cnThumb).endsWith("/products/sleep-device-dark.webp")) {
   throw new Error(`Domestic thumbnail ${cnThumb}`);
 }
+const cnThumbFit = await page.evaluate(() => {
+  const wrap = document.querySelector(".banner-thumb");
+  const img = document.querySelector(".banner-thumb img");
+  if (!wrap || !img) return null;
+  return {
+    overflow: getComputedStyle(wrap).overflow,
+    fit: getComputedStyle(img).objectFit,
+    display: getComputedStyle(img).display,
+  };
+});
+if (!cnThumbFit || cnThumbFit.overflow !== "hidden" || cnThumbFit.fit !== "cover" || cnThumbFit.display !== "block") {
+  throw new Error(`Domestic thumbnail not edge-to-edge: ${JSON.stringify(cnThumbFit)}`);
+}
 await shot("05-cn-home");
 await page.screenshot({ path: `${ARTIFACTS}/cn_home_dark_product.png`, fullPage: false });
 
@@ -338,6 +426,9 @@ if (cnHome.includes("SPIN") || cnHome.includes("International") || cnHome.includ
 if ((await page.locator(".egg").count()) !== 6) throw new Error("Domestic golden eggs missing");
 
 await page.click("#spin");
+await page.waitForSelector(".smash-charge-label", { timeout: 4000 });
+const cnCharging = await page.locator(".smash-charge-label").innerText();
+if (cnCharging.trim() !== "欧气聚能中...") throw new Error(`Domestic charge copy ${cnCharging}`);
 await page.waitForSelector("#result", { timeout: 15000 });
 await page.waitForTimeout(800);
 await shot("06-cn-win");
@@ -356,6 +447,34 @@ if (cnResult.includes("复制折扣码") || (await page.locator("#copy-code").co
 }
 if ((await page.locator("#close-result").innerText()) !== "下一位访客") {
   throw new Error("Domestic next-visitor button missing");
+}
+const cnStageHidden = await page.evaluate(() => {
+  const stage = document.querySelector(".egg-stage");
+  const overlay = document.querySelector("#result");
+  if (!stage || !overlay) return null;
+  const stageCs = getComputedStyle(stage);
+  const overlayCs = getComputedStyle(overlay);
+  return {
+    visibility: stageCs.visibility,
+    opacity: stageCs.opacity,
+    pointerEvents: stageCs.pointerEvents,
+    overlayZ: overlayCs.zIndex,
+    overlayIsolation: overlayCs.isolation,
+    overlayPointer: overlayCs.pointerEvents,
+    overlayOpacity: overlayCs.opacity,
+  };
+});
+if (
+  !cnStageHidden ||
+  cnStageHidden.visibility !== "hidden" ||
+  cnStageHidden.opacity !== "0" ||
+  cnStageHidden.pointerEvents !== "none" ||
+  cnStageHidden.overlayZ !== "60" ||
+  cnStageHidden.overlayIsolation !== "isolate" ||
+  cnStageHidden.overlayPointer !== "auto" ||
+  Number(cnStageHidden.overlayOpacity) < 0.99
+) {
+  throw new Error(`Domestic win modal stacking failed: ${JSON.stringify(cnStageHidden)}`);
 }
 if ((await page.locator("#discount-code").count()) === 1) {
   if (!cnResult.includes("请直接拍照留存此券码") || !cnResult.includes("请引导访客拍照留存")) {
@@ -376,8 +495,17 @@ if (!cnPrize.unlimited && cnPrize.remaining !== cnPrize.stockCap - 1) {
 if ((await page.locator("#close-result").count()) !== 1) {
   throw new Error("Domestic result has no next-visitor action");
 }
-await page.click("#close-result");
+await page.locator("#close-result").click();
 await page.waitForSelector("#spin");
+const cnStageRestored = await page.evaluate(() => {
+  const stage = document.querySelector(".egg-stage");
+  if (!stage) return null;
+  const cs = getComputedStyle(stage);
+  return { visibility: cs.visibility, opacity: cs.opacity };
+});
+if (!cnStageRestored || cnStageRestored.visibility !== "visible" || cnStageRestored.opacity !== "1") {
+  throw new Error(`Egg stage not restored after Domestic modal: ${JSON.stringify(cnStageRestored)}`);
+}
 
 await page.click("#settings");
 await enterPin();
@@ -417,7 +545,7 @@ const sw = await page.evaluate(async () => {
       setTimeout(resolve, 4000);
     });
   }
-  const cache = await caches.open("wonz-ces-raffle-v7");
+  const cache = await caches.open("wonz-ces-raffle-v9");
   const keys = await cache.keys();
   return { ok: worker.state === "activated", state: worker.state, cached: keys.length };
 });
