@@ -1,0 +1,6 @@
+{
+  "rewrites": [
+    { "source": "/intl", "destination": "/intl/" },
+    { "source": "/cn", "destination": "/cn/" }
+  ]
+}
