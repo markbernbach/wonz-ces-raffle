@@ -1,6 +1,6 @@
 import "./styles.css";
-import { playCrack, playFanfare, playJackpot, playWin, unlockAudio } from "./audio";
-import { burstConfetti } from "./confetti";
+import { playCoinCascade, playHit, playJackpot, playWarp, playWin, unlockAudio } from "./audio";
+import { burstConfetti, stopConfetti } from "./confetti";
 import { eggGridHtml, GoldenEggStage } from "./eggs";
 import {
   applyDraw,
@@ -257,12 +257,13 @@ async function smash(eggIndex: number): Promise<void> {
       button.disabled = true;
     });
     document.body.dataset.reveal = "smash";
-    const smashPromise = eggs.smash(eggIndex);
-    window.setTimeout(() => playCrack(state.settings.mute), 460);
-    window.setTimeout(() => playFanfare(state.settings.mute), 620);
-    await smashPromise;
+    await eggs.smash(eggIndex, {
+      onHit: (level) => playHit(state.settings.mute, level),
+    });
+    await playRevealWarp(state.settings.mute);
+    playCoinCascade(state.settings.mute);
     if (prize.type === "grand_prize") playJackpot(state.settings.mute);
-    else playWin(state.settings.mute, false);
+    else playWin(state.settings.mute, prize.id === "intl-70" || prize.id === "cn-30a");
     document.body.dataset.reveal = "modal";
     showResult(record, prize);
     void syncDraw(record);
@@ -277,6 +278,28 @@ async function smash(eggIndex: number): Promise<void> {
       spinBtn.textContent = copy().spin;
     }
   }
+}
+
+function playRevealWarp(muted: boolean): Promise<void> {
+  playWarp(muted);
+  document.querySelector("#reveal-warp")?.remove();
+  const warp = document.createElement("div");
+  warp.id = "reveal-warp";
+  warp.className = "reveal-warp";
+  warp.setAttribute("aria-hidden", "true");
+  warp.innerHTML = `
+    <div class="warp-tunnel"></div>
+    <div class="warp-beams"></div>
+    <div class="flare-wipe"></div>
+  `;
+  document.body.append(warp);
+  document.body.dataset.reveal = "warp";
+  return new Promise((resolve) => {
+    window.setTimeout(() => {
+      warp.remove();
+      resolve();
+    }, 760);
+  });
 }
 
 function showResult(record: DrawRecord, prize: Prize): void {
@@ -301,11 +324,14 @@ function showResult(record: DrawRecord, prize: Prize): void {
     <div class="shockwave" aria-hidden="true"></div>
     <div class="shockwave shockwave-gold" aria-hidden="true"></div>
     <div class="hype-banner shimmer">${escapeHtml(hypeCopy(prize))}</div>
-    <div class="starburst-badge" aria-hidden="true"><span>${tier === "jackpot" ? "👑" : "★"}</span></div>
+    <div class="marquee-frame">
+      <div class="marquee-lights" aria-hidden="true">${Array.from({ length: 18 }, () => "<span></span>").join("")}</div>
+      <div class="lucky-stamp">${escapeHtml(text.luckyStamp)}</div>
     <div class="sheet win-sheet ${isIntl ? "" : "cn-result"} ${prize.type === "grand_prize" ? "grand-win" : ""} hype-${tier}">
       <span class="badge shimmer ${prize.type === "grand_prize" ? "grand" : ""}">${escapeHtml(badge)}</span>
       <h2>${escapeHtml(text.congratulations)}</h2>
-      <p>${escapeHtml(prize.name)}</p>
+      <p class="prize-headline">${escapeHtml(prize.shortName)}</p>
+      <p class="prize-fullname">${escapeHtml(prize.name)}</p>
       ${
         prize.image
           ? `<img class="prize-art" src="${productSrc(prize.image)}" alt="${escapeHtml(prize.name)}" />`
@@ -336,6 +362,7 @@ function showResult(record: DrawRecord, prize: Prize): void {
             }`
       }
     </div>
+    </div>
     <button class="primary-btn win-next-btn" type="button" id="close-result">${escapeHtml(text.close)}</button>
   `;
   document.body.append(overlay);
@@ -347,8 +374,8 @@ function showResult(record: DrawRecord, prize: Prize): void {
   if (confetti) {
     confetti.classList.remove("hidden");
     const sheet = overlay.querySelector(".win-sheet");
-    if (sheet) overlay.insertBefore(confetti, sheet);
-    burstConfetti(confetti, prize.type === "grand_prize" || tier === "insane" || tier === "jackpot");
+    if (sheet) overlay.insertBefore(confetti, overlay.querySelector(".marquee-frame"));
+    burstConfetti(confetti, true);
   }
   void fillQr(record, prize, hideCode);
   overlay.querySelector("#contact-form")?.addEventListener("submit", (event) => {
@@ -455,6 +482,7 @@ async function fillQr(record: DrawRecord, prize: Prize, hidden: boolean): Promis
 }
 
 function closeResult(): void {
+  stopConfetti();
   document.querySelector("#result")?.remove();
   eggs?.reset();
   delete document.body.dataset.reveal;
