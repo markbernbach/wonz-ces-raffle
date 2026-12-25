@@ -1,6 +1,6 @@
 # WONZ CES Raffle
 
-Two standalone staff PWAs for the WONZ CES booth (Jan 6–9).
+Two standalone staff PWAs for the WONZ CES booth (Jan 6–9). Visitors smash a golden egg / open a mystery blind box to reveal the booth offer.
 
 - `/` staff launcher
 - `/intl/` International Edition, English, WONZ® ta-VNS Massage Device, Shopify codes `WONZCES40` / `WONZCES50` / `WONZCES70`

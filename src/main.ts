@@ -1,7 +1,7 @@
 import "./styles.css";
-import { playTick, playWin, unlockAudio } from "./audio";
+import { playCrack, playFanfare, playJackpot, playWin, unlockAudio } from "./audio";
 import { burstConfetti } from "./confetti";
-import { slicesFor } from "./defaults";
+import { eggGridHtml, GoldenEggStage } from "./eggs";
 import {
   applyDraw,
   buildDiscountUrl,
@@ -10,7 +10,6 @@ import {
   effectivePercents,
   grandPrizeStatus,
   pendingCount,
-  pickSliceIndex,
   remainingLabel,
 } from "./engine";
 import { locale, t } from "./i18n";
@@ -19,7 +18,6 @@ import { downloadQr, renderQr } from "./qr";
 import { loadState, resetPool, saveState } from "./storage";
 import type { AppState, DrawRecord, PoolId, Prize } from "./types";
 import { postWebhook, testWebhook } from "./webhook";
-import { SpinWheel } from "./wheel";
 
 const edition: PoolId = document.body.dataset.edition === "cn" ? "cn" : "intl";
 const isIntl = edition === "intl";
@@ -29,7 +27,7 @@ const root = document.querySelector<HTMLDivElement>("#app");
 if (!root) throw new Error("Missing #app");
 const app: HTMLDivElement = root;
 
-let wheel: SpinWheel | null = null;
+let eggs: GoldenEggStage | null = null;
 let spinning = false;
 let pinBuffer = "";
 let adminQuery = "";
@@ -113,7 +111,6 @@ function downloadCsv(): void {
 
 function renderShell(): void {
   const text = copy();
-  const current = pool();
   document.documentElement.lang = locale(edition);
   app.innerHTML = `
     <div class="shell">
@@ -143,28 +140,21 @@ function renderShell(): void {
         </div>
       </section>
       <p class="mantra">${escapeHtml(text.mantra)}</p>
-      <section class="stage">
-        <div class="pointer" aria-hidden="true">
-          <span class="pointer-dot"></span>
-          <span class="pointer-stem"></span>
+      <section class="stage egg-stage" id="egg-stage">
+        <p class="egg-hint">${escapeHtml(text.eggHint)}</p>
+        <div class="egg-grid" id="egg-grid">
+          ${eggGridHtml((index) => `${text.eggLabel} ${index + 1}`)}
         </div>
-        <div class="wheel-wrap">
-          <canvas id="wheel"></canvas>
-        </div>
-        <button class="spin-btn" id="spin" type="button">${escapeHtml(text.spin)}</button>
+        <button class="spin-btn smash-btn" id="spin" type="button">${escapeHtml(text.spin)}</button>
       </section>
       <p class="footnote">CES LAS VEGAS · WONZ®</p>
     </div>
     <canvas class="confetti hidden" id="confetti"></canvas>
   `;
 
-  const canvas = document.querySelector<HTMLCanvasElement>("#wheel");
-  if (!canvas) return;
-  wheel = new SpinWheel(canvas);
-  wheel.onTick = () => playTick(state.settings.mute);
-  wheel.setSlices(slicesFor(current.id));
-  wheel.resize();
-  void document.fonts.ready.then(() => wheel?.draw());
+  const stage = document.querySelector<HTMLElement>("#egg-stage");
+  if (!stage) return;
+  eggs = new GoldenEggStage(stage);
 
   bindLogo();
   document.querySelector("#mute")?.addEventListener("click", () => {
@@ -174,8 +164,48 @@ function renderShell(): void {
   });
   document.querySelector("#settings")?.addEventListener("click", () => openPin());
   document.querySelector("#spin")?.addEventListener("click", () => {
-    void spin();
+    void smash(randomEggIndex());
   });
+  document.querySelectorAll<HTMLButtonElement>("[data-egg]").forEach((button) => {
+    button.addEventListener("click", () => {
+      void smash(Number(button.dataset.egg ?? "0"));
+    });
+  });
+}
+
+function randomEggIndex(): number {
+  const buf = new Uint32Array(1);
+  crypto.getRandomValues(buf);
+  return buf[0] % 6;
+}
+
+function hypeCopy(prize: Prize): string {
+  const text = copy();
+  if (prize.type === "grand_prize") return text.hypeJackpot;
+  if (prize.id === "intl-70" || prize.id === "cn-30a") return text.hypeInsane;
+  if (
+    prize.id === "intl-50" ||
+    prize.id === "cn-50a" ||
+    prize.id === "cn-50b" ||
+    prize.type === "physical"
+  ) {
+    return text.hypeSuper;
+  }
+  return text.hypeLucky;
+}
+
+function hypeTier(prize: Prize): "lucky" | "super" | "insane" | "jackpot" {
+  if (prize.type === "grand_prize") return "jackpot";
+  if (prize.id === "intl-70" || prize.id === "cn-30a") return "insane";
+  if (
+    prize.id === "intl-50" ||
+    prize.id === "cn-50a" ||
+    prize.id === "cn-50b" ||
+    prize.type === "physical"
+  ) {
+    return "super";
+  }
+  return "lucky";
 }
 
 function bindLogo(): void {
@@ -192,8 +222,8 @@ function bindLogo(): void {
   logo.addEventListener("pointercancel", cancel);
 }
 
-async function spin(): Promise<void> {
-  if (spinning || !wheel) return;
+async function smash(eggIndex: number): Promise<void> {
+  if (spinning || !eggs) return;
   unlockAudio();
   const current = pool();
   const text = copy();
@@ -223,15 +253,22 @@ async function spin(): Promise<void> {
       spinBtn.disabled = true;
       spinBtn.textContent = text.spinning;
     }
-    const sliceIndex = pickSliceIndex(slicesFor(current.id), prize.id);
-    await wheel.spinTo(sliceIndex);
-    await wheel.pulseWin(sliceIndex, prize.type === "grand_prize");
-    playWin(state.settings.mute, prize.type === "grand_prize");
+    document.querySelectorAll<HTMLButtonElement>("[data-egg]").forEach((button) => {
+      button.disabled = true;
+    });
+    document.body.dataset.reveal = "smash";
+    const smashPromise = eggs.smash(eggIndex);
+    window.setTimeout(() => playCrack(state.settings.mute), 460);
+    window.setTimeout(() => playFanfare(state.settings.mute), 620);
+    await smashPromise;
+    if (prize.type === "grand_prize") playJackpot(state.settings.mute);
+    else playWin(state.settings.mute, false);
     document.body.dataset.reveal = "modal";
     showResult(record, prize);
     void syncDraw(record);
   } catch (error) {
     toast(error instanceof Error ? error.message : text.noStock);
+    eggs.reset();
   } finally {
     spinning = false;
     const spinBtn = document.querySelector<HTMLButtonElement>("#spin");
@@ -256,10 +293,16 @@ function showResult(record: DrawRecord, prize: Prize): void {
       : prize.type === "physical"
         ? text.physicalBadge
         : text.couponBadge;
+  const tier = hypeTier(prize);
+  overlay.classList.add(`hype-${tier}`);
   overlay.innerHTML = `
+    <div class="god-rays" aria-hidden="true"></div>
+    <div class="god-rays god-rays-alt" aria-hidden="true"></div>
     <div class="shockwave" aria-hidden="true"></div>
     <div class="shockwave shockwave-gold" aria-hidden="true"></div>
-    <div class="sheet win-sheet ${isIntl ? "" : "cn-result"} ${prize.type === "grand_prize" ? "grand-win" : ""}">
+    <div class="hype-banner shimmer">${escapeHtml(hypeCopy(prize))}</div>
+    <div class="starburst-badge" aria-hidden="true"><span>${tier === "jackpot" ? "👑" : "★"}</span></div>
+    <div class="sheet win-sheet ${isIntl ? "" : "cn-result"} ${prize.type === "grand_prize" ? "grand-win" : ""} hype-${tier}">
       <span class="badge shimmer ${prize.type === "grand_prize" ? "grand" : ""}">${escapeHtml(badge)}</span>
       <h2>${escapeHtml(text.congratulations)}</h2>
       <p>${escapeHtml(prize.name)}</p>
@@ -273,9 +316,7 @@ function showResult(record: DrawRecord, prize: Prize): void {
       </div>
       ${
         isIntl
-          ? `<div class="form-actions">
-          <button class="primary-btn" type="button" id="close-result">${escapeHtml(text.close)}</button>
-        </div>`
+          ? ""
           : `${
               showContact
                 ? `<form class="form" id="contact-form">
@@ -292,20 +333,22 @@ function showResult(record: DrawRecord, prize: Prize): void {
         </div>
       </form>`
                 : ""
-            }
-      <div class="form-actions win-next">
-        <button class="primary-btn" type="button" id="close-result">${escapeHtml(text.close)}</button>
-      </div>`
+            }`
       }
     </div>
+    <button class="primary-btn win-next-btn" type="button" id="close-result">${escapeHtml(text.close)}</button>
   `;
   document.body.append(overlay);
+  document.body.classList.remove("win-shake");
+  void document.body.offsetWidth;
+  document.body.classList.add("win-shake");
+  window.setTimeout(() => document.body.classList.remove("win-shake"), 640);
   const confetti = document.querySelector<HTMLCanvasElement>("#confetti");
   if (confetti) {
     confetti.classList.remove("hidden");
     const sheet = overlay.querySelector(".win-sheet");
     if (sheet) overlay.insertBefore(confetti, sheet);
-    burstConfetti(confetti, prize.type === "grand_prize");
+    burstConfetti(confetti, prize.type === "grand_prize" || tier === "insane" || tier === "jackpot");
   }
   void fillQr(record, prize, hideCode);
   overlay.querySelector("#contact-form")?.addEventListener("submit", (event) => {
@@ -413,7 +456,8 @@ async function fillQr(record: DrawRecord, prize: Prize, hidden: boolean): Promis
 
 function closeResult(): void {
   document.querySelector("#result")?.remove();
-  wheel?.clearWinPulse();
+  eggs?.reset();
+  delete document.body.dataset.reveal;
   renderShell();
 }
 
@@ -760,7 +804,6 @@ function bindClaimToggles(overlay: HTMLElement): void {
   });
 }
 
-window.addEventListener("resize", () => wheel?.resize());
 window.addEventListener("online", () => {
   void syncPending();
 });

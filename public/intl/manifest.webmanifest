@@ -1,7 +1,7 @@
 {
   "name": "WONZ CES Raffle",
   "short_name": "WONZ CES",
-  "description": "International staff spin-wheel raffle for the WONZ CES booth.",
+  "description": "International staff golden-egg raffle for the WONZ CES booth.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
