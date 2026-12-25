@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { copyFile, readdir, stat, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 
@@ -29,9 +30,11 @@ const precache = [
       .map((file) => `./${relative(dist, file).split("\\").join("/")}`)
       .filter((path) => path !== "./sw.js"),
   ]),
-];
+].sort();
+const cacheHash = createHash("sha256").update(precache.join("\n")).digest("hex").slice(0, 8);
+const cacheName = `wonz-ces-raffle-v11-${cacheHash}`;
 
-const source = `const CACHE = "wonz-ces-raffle-v10";
+const source = `const CACHE = ${JSON.stringify(cacheName)};
 const PRECACHE = ${JSON.stringify(precache, null, 2)};
 const ROOT = new URL("./", self.location.href);
 
@@ -62,33 +65,63 @@ function fallbackFor(request) {
   return resolvePath("./index.html");
 }
 
+function isNavigationRequest(request) {
+  if (request.mode === "navigate") return true;
+  const path = new URL(request.url).pathname;
+  return path.endsWith(".html") || path.endsWith("/");
+}
+
+function isCacheFirstRequest(request) {
+  const path = new URL(request.url).pathname;
+  if (path.includes("/assets/")) return true;
+  return /\\.(?:png|jpe?g|webp|gif|svg|ico|woff2?|ttf|otf|mp3|mp4|webm)$/i.test(path);
+}
+
+async function putCache(request, response) {
+  if (!response || !response.ok) return;
+  const cache = await caches.open(CACHE);
+  await cache.put(request, response.clone());
+}
+
+async function networkFirst(request) {
+  try {
+    const response = await fetch(request, { cache: "no-cache" });
+    await putCache(request, response);
+    return response;
+  } catch (error) {
+    const cached = await caches.match(request);
+    if (cached) return cached;
+    if (isNavigationRequest(request)) {
+      const fallback = await caches.match(fallbackFor(request));
+      if (fallback) return fallback;
+    }
+    throw error;
+  }
+}
+
+async function cacheFirst(request) {
+  const cached = await caches.match(request);
+  if (cached) return cached;
+  const response = await fetch(request);
+  await putCache(request, response);
+  return response;
+}
+
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.pathname.endsWith("/sw.js")) {
-    event.respondWith(fetch(request));
+    event.respondWith(fetch(request, { cache: "no-cache" }));
     return;
   }
-  event.respondWith(
-    caches.match(request).then((cached) => {
-      if (cached) return cached;
-      return fetch(request)
-        .then((response) => {
-          if (response.ok) {
-            const copy = response.clone();
-            caches.open(CACHE).then((cache) => cache.put(request, copy));
-          }
-          return response;
-        })
-        .catch(() => {
-          if (request.mode === "navigate") return caches.match(fallbackFor(request));
-          return caches.match(request);
-        });
-    }),
-  );
+  if (isNavigationRequest(request) || !isCacheFirstRequest(request)) {
+    event.respondWith(networkFirst(request));
+    return;
+  }
+  event.respondWith(cacheFirst(request));
 });
 `;
 
 await writeFile(join(dist, "sw.js"), source);
-console.log(`Injected service worker with ${precache.length} precache entries`);
+console.log(`Injected service worker ${cacheName} with ${precache.length} precache entries`);

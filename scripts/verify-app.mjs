@@ -545,12 +545,22 @@ const sw = await page.evaluate(async () => {
       setTimeout(resolve, 4000);
     });
   }
-  const cache = await caches.open("wonz-ces-raffle-v10");
+  const cacheNames = await caches.keys();
+  const cacheName = cacheNames.find((name) => /^wonz-ces-raffle-v11-[0-9a-f]{8}$/.test(name));
+  if (!cacheName) return { ok: false, reason: "cache-name", cacheNames };
+  const cache = await caches.open(cacheName);
   const keys = await cache.keys();
-  return { ok: worker.state === "activated", state: worker.state, cached: keys.length };
+  const swText = await fetch(new URL("sw.js", reg.scope), { cache: "no-cache" }).then((response) => response.text());
+  return {
+    ok: worker.state === "activated",
+    state: worker.state,
+    cached: keys.length,
+    cacheName,
+    networkFirst: swText.includes('fetch(request, { cache: "no-cache" })') && swText.includes("isNavigationRequest"),
+  };
 });
 console.log("service worker", sw);
-if (!sw.ok || sw.cached < 10) throw new Error(`Service worker not ready: ${JSON.stringify(sw)}`);
+if (!sw.ok || sw.cached < 10 || !sw.networkFirst) throw new Error(`Service worker not ready: ${JSON.stringify(sw)}`);
 
 if (errors.length) {
   console.log("page errors", errors);
