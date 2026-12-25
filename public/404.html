@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#051A30" />
+    <title>WONZ CES Raffle</title>
+    <script>
+      (function () {
+        var path = location.pathname;
+        var marker = "/wonz-ces-raffle/";
+        var base = path.indexOf(marker) === 0 ? marker : "/";
+        if (/\/(intl|cn)$/.test(path)) {
+          location.replace(path + "/" + location.search + location.hash);
+          return;
+        }
+        window.__wonzBase = base;
+      })();
+    </script>
+    <style>
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        background: #051a30;
+        color: #f2ebe0;
+        font-family: sans-serif;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+      }
+      a { color: #08ca95; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p>WONZ CES Raffle</p>
+      <p><a id="home" href="./">Open the staff launcher</a></p>
+    </main>
+    <script>
+      document.getElementById("home").href = window.__wonzBase || "./";
+    </script>
+  </body>
+</html>

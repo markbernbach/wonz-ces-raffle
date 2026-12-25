@@ -1,0 +1,401 @@
+import { chromium } from "playwright";
+import { mkdir, writeFile } from "node:fs/promises";
+
+const ORIGIN = process.env.ORIGIN || "http://127.0.0.1:4173";
+const PREFIX = (process.env.PREFIX || "").replace(/\/$/, "");
+const BASE = `${ORIGIN}${PREFIX}`;
+const OUT = "/tmp/wonz-test";
+const ARTIFACTS = "/opt/cursor/artifacts";
+await mkdir(OUT, { recursive: true });
+await mkdir(ARTIFACTS, { recursive: true });
+
+const browser = await chromium.launch({
+  headless: true,
+  args: ["--no-sandbox", "--disable-dev-shm-usage"],
+});
+const context = await browser.newContext({
+  viewport: { width: 390, height: 844 },
+  deviceScaleFactor: 2,
+  isMobile: true,
+  hasTouch: true,
+  acceptDownloads: true,
+  recordVideo: { dir: OUT, size: { width: 390, height: 844 } },
+});
+const page = await context.newPage();
+const errors = [];
+page.on("pageerror", (err) => errors.push(String(err)));
+page.on("console", (msg) => {
+  if (msg.type() === "error") errors.push(msg.text());
+});
+page.on("response", (response) => {
+  if (response.status() >= 400) errors.push(`${response.status()} ${response.url()}`);
+});
+
+async function shot(name) {
+  await page.screenshot({ path: `${OUT}/${name}.png`, fullPage: false });
+}
+
+async function enterPin() {
+  await page.waitForSelector("#pin-overlay");
+  const pinText = await page.locator("#pin-overlay").innerText();
+  if (pinText.includes("8888")) throw new Error("Default PIN leaked on keypad");
+  for (const digit of ["8", "8", "8", "8"]) {
+    await page.click(`#pin-overlay [data-key="${digit}"]`);
+  }
+  await page.waitForSelector("#admin-overlay");
+}
+
+const MODEL_CODES = ["A5200", "A5230", "A5231", "A5220"];
+
+async function assertNoModelCodes(label) {
+  const snapshot = await page.evaluate(() => ({
+    title: document.title,
+    html: document.documentElement.outerHTML,
+    text: document.body?.innerText ?? "",
+  }));
+  for (const code of MODEL_CODES) {
+    if (snapshot.title.includes(code) || snapshot.html.includes(code) || snapshot.text.includes(code)) {
+      throw new Error(`${label} still contains model code ${code}`);
+    }
+  }
+}
+
+async function assertBrandLogo(selector, label) {
+  const logo = page.locator(selector);
+  if ((await logo.count()) !== 1) throw new Error(`${label} brand logo missing`);
+  const info = await logo.evaluate((img) => {
+    const rect = img.getBoundingClientRect();
+    const parent = img.closest(".shell, .launcher")?.getBoundingClientRect();
+    return {
+      src: img.getAttribute("src"),
+      complete: img.complete,
+      naturalWidth: img.naturalWidth,
+      naturalHeight: img.naturalHeight,
+      width: rect.width,
+      height: rect.height,
+      left: rect.left,
+      parentLeft: parent?.left ?? 0,
+      clipped: img.scrollWidth > img.clientWidth + 1 || img.scrollHeight > img.clientHeight + 1,
+    };
+  });
+  if (!String(info.src).endsWith("/brand/V4-icon-wordmark-white.svg") && info.src !== "./brand/V4-icon-wordmark-white.svg") {
+    throw new Error(`${label} logo src ${info.src}`);
+  }
+  if (!info.complete || info.naturalWidth < 100 || info.naturalHeight < 40) {
+    throw new Error(`${label} logo failed to load: ${JSON.stringify(info)}`);
+  }
+  if (info.width < 90 || info.height < 40) {
+    throw new Error(`${label} logo too small: ${JSON.stringify(info)}`);
+  }
+  if (info.left - info.parentLeft > 28) {
+    throw new Error(`${label} logo is not left-aligned: ${JSON.stringify(info)}`);
+  }
+  if (info.clipped) throw new Error(`${label} logo is clipped: ${JSON.stringify(info)}`);
+  const headerText = await page.locator(selector === ".launcher-logo" ? "h1" : ".logo").innerText();
+  if (headerText.includes("WONZ®") || headerText.includes("温致 WONZ")) {
+    throw new Error(`${label} still shows the text wordmark`);
+  }
+}
+
+await page.goto(`${BASE}/`, { waitUntil: "networkidle" });
+await page.waitForSelector(".launcher");
+await assertBrandLogo(".launcher-logo", "Launcher");
+await assertNoModelCodes("Launcher");
+await shot("00-launcher");
+await page.screenshot({ path: `${ARTIFACTS}/launcher_no_model_codes.png`, fullPage: false });
+const launcherText = await page.locator(".launcher").innerText();
+if (!launcherText.includes("International Edition")) throw new Error("Launcher missing International");
+if (!launcherText.includes("温致 CES 抽奖")) throw new Error("Launcher missing Domestic");
+if (!launcherText.includes("WONZ® ta-VNS Massage Device")) {
+  throw new Error("Launcher missing International product name");
+}
+if (!launcherText.includes("温致安睡仪") || !launcherText.includes("温致解压仪")) {
+  throw new Error("Launcher missing Domestic product names");
+}
+
+await page.goto(`${BASE}/intl/`, { waitUntil: "networkidle" });
+await page.waitForSelector("#spin");
+await assertBrandLogo(".logo-mark", "International");
+await assertNoModelCodes("International home");
+const intlProduct = await page.locator(".banner h1").innerText();
+if (intlProduct.trim() !== "WONZ® ta-VNS Massage Device") {
+  throw new Error(`International product card ${intlProduct}`);
+}
+await shot("01-intl-home");
+await page.screenshot({ path: `${ARTIFACTS}/intl_home_no_model_codes.png`, fullPage: false });
+
+const intlLang = await page.evaluate(() => document.documentElement.lang);
+if (intlLang !== "en") throw new Error(`Expected en, got ${intlLang}`);
+const intlManifest = await page.locator('link[rel="manifest"]').getAttribute("href");
+if (!String(intlManifest).endsWith("manifest.webmanifest")) throw new Error(`intl manifest ${intlManifest}`);
+const intlApple = await page.evaluate(() => ({
+  capable: document.querySelector('meta[name="apple-mobile-web-app-capable"]')?.getAttribute("content"),
+  status: document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]')?.getAttribute("content"),
+  title: document.querySelector('meta[name="apple-mobile-web-app-title"]')?.getAttribute("content"),
+  icon: document.querySelector('link[rel="apple-touch-icon"]')?.getAttribute("href"),
+}));
+if (intlApple.capable !== "yes" || intlApple.status !== "black-translucent" || !intlApple.title || !String(intlApple.icon).endsWith("apple-touch-icon.png")) {
+  throw new Error(`International Apple install tags missing: ${JSON.stringify(intlApple)}`);
+}
+if ((await page.locator("[data-pool]").count()) !== 0) throw new Error("International still has a pool switcher");
+
+const theme = await page.locator('meta[name="theme-color"]').getAttribute("content");
+if (theme !== "#051A30") throw new Error(`theme-color ${theme}`);
+
+await page.evaluate(() => {
+  window.__pulseSeen = false;
+  const observer = new MutationObserver(() => {
+    if (document.body.dataset.reveal === "pulse") window.__pulseSeen = true;
+  });
+  observer.observe(document.body, { attributes: true, attributeFilter: ["data-reveal"] });
+});
+await page.click("#spin");
+await page.waitForFunction(() => window.__pulseSeen === true, { timeout: 15000 });
+await page.waitForTimeout(80);
+await shot("02-intl-impact");
+await page.screenshot({ path: `${ARTIFACTS}/intl_winning_slice_pulse.png`, fullPage: false });
+await page.waitForSelector("#result", { timeout: 5000 });
+await page.waitForTimeout(180);
+await shot("02b-intl-pop");
+await page.waitForTimeout(700);
+await shot("03-intl-win");
+await page.screenshot({ path: `${ARTIFACTS}/intl_win_qr_modal.png`, fullPage: false });
+await assertNoModelCodes("International win modal");
+
+const winClasses = await page.evaluate(() => ({
+  overlay: document.querySelector("#result")?.className ?? "",
+  sheet: document.querySelector(".win-sheet")?.className ?? "",
+  shockwave: document.querySelectorAll(".shockwave").length,
+  shimmer: document.querySelectorAll(".shimmer").length,
+  confettiParent: document.querySelector("#confetti")?.parentElement?.id ?? "",
+}));
+if (!winClasses.overlay.includes("win-overlay")) throw new Error("Win overlay class missing");
+if (!winClasses.sheet.includes("win-sheet")) throw new Error("Win sheet class missing");
+if (winClasses.shockwave < 2) throw new Error("Shockwave rings missing");
+if (winClasses.shimmer < 1) throw new Error("Shimmer missing on win reveal");
+if (winClasses.confettiParent !== "result") throw new Error("Confetti is not behind the win card");
+
+const resultText = await page.locator("#result").innerText();
+if (resultText.includes("Optional contact") || resultText.includes("WeChat") || resultText.includes("Email")) {
+  throw new Error("International win modal still shows a contact form");
+}
+if ((await page.locator("#contact-form").count()) !== 0) throw new Error("International contact form present");
+if ((await page.locator('input[name="contact"]').count()) !== 0) throw new Error("International contact field present");
+
+const intlCode = await page.locator("#discount-code").textContent().catch(() => null);
+const qr = await page.locator("#qr").count();
+console.log("intl code", intlCode, "qr", qr);
+if (intlCode) {
+  if (!["WONZCES40", "WONZCES50", "WONZCES70"].includes(intlCode.trim())) {
+    throw new Error(`Unexpected intl code ${intlCode}`);
+  }
+  if (qr !== 1) throw new Error("QR canvas missing");
+  if ((await page.locator("#save-qr").count()) !== 1) throw new Error("Save QR Image missing");
+  if ((await page.locator("#copy-code").count()) !== 1) throw new Error("Copy Code missing");
+  if (!resultText.includes("Scan now, or take a photo / save this QR code to redeem at checkout")) {
+    throw new Error("International scan hint missing");
+  }
+  const qrPixels = await page.locator("#qr").evaluate((canvas) => {
+    const ctx = canvas.getContext("2d");
+    const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    let dark = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i] < 80) dark += 1;
+    }
+    return dark;
+  });
+  if (qrPixels < 50) throw new Error("QR appears blank");
+  const qrValue = await page.locator("#result a").getAttribute("href");
+  if (!qrValue?.startsWith("https://shop.wonz.ai/discount/")) {
+    throw new Error(`International QR link ${qrValue}`);
+  }
+  const layout = await page.evaluate(() => {
+    const code = document.querySelector("#discount-code")?.getBoundingClientRect();
+    const copy = document.querySelector("#copy-code")?.getBoundingClientRect();
+    const link = document.querySelector("#result a");
+    return {
+      codeText: document.querySelector("#discount-code")?.textContent,
+      codeWidth: code?.width ?? 0,
+      codeScroll: document.querySelector("#discount-code")?.scrollWidth ?? 0,
+      copyTop: copy?.top ?? 0,
+      codeBottom: code?.bottom ?? 0,
+      linkClipped: link ? link.scrollWidth > link.clientWidth + 1 : true,
+      linkText: link?.textContent ?? "",
+    };
+  });
+  if (layout.codeText?.trim() !== intlCode.trim()) throw new Error("Discount code text mismatch");
+  if (layout.codeWidth < 140 || layout.codeScroll > layout.codeWidth + 2) {
+    throw new Error(`Discount code clipped: ${JSON.stringify(layout)}`);
+  }
+  if (layout.linkClipped) throw new Error("International discount URL is clipped");
+} else {
+  if (!resultText.includes("Show this screen to WONZ staff to claim your device")) {
+    throw new Error("Grand prize claim screen missing");
+  }
+  if ((await page.locator("#claim-btn").count()) !== 1) throw new Error("Mark Claimed missing");
+}
+
+await page.click("#close-result");
+await page.waitForSelector("#spin");
+
+const afterIntl = await page.evaluate(() => JSON.parse(localStorage.getItem("wonz-ces-raffle-intl-v1")));
+if (!afterIntl || afterIntl.pool.totalSpins !== 1) throw new Error("Intl spin count not persisted");
+if (await page.evaluate(() => localStorage.getItem("wonz-ces-raffle-cn-v1"))) {
+  throw new Error("International spin wrote Domestic storage");
+}
+const intl70 = afterIntl.pool.prizes.find((p) => p.id === "intl-70");
+const intlFree = afterIntl.pool.prizes.find((p) => p.id === "intl-free");
+console.log("intl remaining 70/free", intl70.remaining, intlFree.remaining);
+if (afterIntl.pool.draws[0].prizeId === "intl-70" && intl70.remaining !== 19) {
+  throw new Error("70% stock not decremented");
+}
+if (afterIntl.pool.draws[0].prizeId === "intl-free" && intlFree.remaining !== 0) {
+  throw new Error("grand prize stock not decremented");
+}
+
+await page.click("#settings");
+await enterPin();
+await shot("04-admin-intl");
+await page.screenshot({ path: `${ARTIFACTS}/staff_admin_dashboard.png`, fullPage: false });
+const adminText = await page.locator("#admin-overlay").innerText();
+if (adminText.includes("Webhook") || adminText.includes("Pending webhook")) {
+  throw new Error("International admin still shows webhook clutter");
+}
+if ((await page.locator('#admin-overlay [data-pool]').count()) !== 0) {
+  throw new Error("International admin still has pool switcher");
+}
+if (!adminText.includes("Reset Stock")) throw new Error("International admin missing Reset Stock");
+await assertNoModelCodes("International admin");
+await page.click("#close-admin");
+await page.waitForSelector("#spin");
+
+await page.goto(`${BASE}/cn/`, { waitUntil: "networkidle" });
+await page.waitForSelector("#spin");
+await assertBrandLogo(".logo-mark", "Domestic");
+await assertNoModelCodes("Domestic home");
+const cnProduct = await page.locator(".banner h1").innerText();
+if (!cnProduct.includes("温致安睡仪") || !cnProduct.includes("温致解压仪")) {
+  throw new Error(`Domestic product card ${cnProduct}`);
+}
+const cnThumb = await page.locator(".banner img").getAttribute("src");
+if (!String(cnThumb).endsWith("/products/sleep-device-dark.webp")) {
+  throw new Error(`Domestic thumbnail ${cnThumb}`);
+}
+await shot("05-cn-home");
+await page.screenshot({ path: `${ARTIFACTS}/cn_home_dark_product.png`, fullPage: false });
+
+const lang = await page.evaluate(() => document.documentElement.lang);
+if (lang !== "zh-CN") throw new Error(`Expected zh-CN, got ${lang}`);
+const cnManifest = await page.locator('link[rel="manifest"]').getAttribute("href");
+if (!String(cnManifest).endsWith("manifest.webmanifest")) throw new Error(`cn manifest ${cnManifest}`);
+const cnApple = await page.evaluate(() => ({
+  capable: document.querySelector('meta[name="apple-mobile-web-app-capable"]')?.getAttribute("content"),
+  status: document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]')?.getAttribute("content"),
+  title: document.querySelector('meta[name="apple-mobile-web-app-title"]')?.getAttribute("content"),
+  icon: document.querySelector('link[rel="apple-touch-icon"]')?.getAttribute("href"),
+}));
+if (cnApple.capable !== "yes" || cnApple.status !== "black-translucent" || !cnApple.title || !String(cnApple.icon).endsWith("apple-touch-icon.png")) {
+  throw new Error(`Domestic Apple install tags missing: ${JSON.stringify(cnApple)}`);
+}
+const cnHome = await page.locator("body").innerText();
+if (!cnHome.includes("开始抽奖")) throw new Error("Domestic spin label missing");
+if (cnHome.includes("SPIN") || cnHome.includes("International")) {
+  throw new Error("Domestic edition leaked English chrome");
+}
+
+await page.click("#spin");
+await page.waitForSelector("#result", { timeout: 15000 });
+await page.waitForTimeout(800);
+await shot("06-cn-win");
+await page.screenshot({ path: `${ARTIFACTS}/cn_win_modal.png`, fullPage: false });
+await assertNoModelCodes("Domestic win modal");
+const cnResult = await page.locator("#result").innerText();
+if (!cnResult.includes("恭喜中奖")) throw new Error("Domestic win copy missing");
+if (cnResult.includes("复制折扣码") || (await page.locator("#copy-code").count()) !== 0) {
+  throw new Error("Domestic win modal still shows the copy button");
+}
+if ((await page.locator("#close-result").innerText()) !== "下一位访客") {
+  throw new Error("Domestic next-visitor button missing");
+}
+if ((await page.locator("#discount-code").count()) === 1) {
+  if (!cnResult.includes("请现场拍照留存此折扣码") || !cnResult.includes("请引导访客拍照留存")) {
+    throw new Error("Domestic photo-save guidance missing");
+  }
+}
+
+const afterCn = await page.evaluate(() => JSON.parse(localStorage.getItem("wonz-ces-raffle-cn-v1")));
+if (!afterCn || afterCn.pool.totalSpins !== 1) throw new Error("CN spin count not persisted");
+const intlAfterCn = await page.evaluate(() => JSON.parse(localStorage.getItem("wonz-ces-raffle-intl-v1")));
+if (intlAfterCn.pool.totalSpins !== 1) throw new Error("Domestic spin mutated International storage");
+const cnPrize = afterCn.pool.prizes.find((p) => p.id === afterCn.pool.draws[0].prizeId);
+console.log("cn prize", afterCn.pool.draws[0].prizeName, cnPrize);
+if (!cnPrize.unlimited && cnPrize.remaining !== cnPrize.stockCap - 1) {
+  throw new Error("CN stock not decremented");
+}
+
+if ((await page.locator("#close-result").count()) !== 1) {
+  throw new Error("Domestic result has no next-visitor action");
+}
+await page.click("#close-result");
+await page.waitForSelector("#spin");
+
+await page.click("#settings");
+await enterPin();
+await assertNoModelCodes("Domestic admin");
+const adminNames = await page.locator("#admin-overlay").innerText();
+if (!adminNames.includes("免费安睡仪一台") || !adminNames.includes("免费解压仪一台")) {
+  throw new Error("Domestic admin missing renamed grand prizes");
+}
+const downloadPromise = page.waitForEvent("download");
+await page.click("#export-csv");
+const download = await downloadPromise;
+const csvPath = `${OUT}/export.csv`;
+await download.saveAs(csvPath);
+
+const intlManifestJson = await page.evaluate(async (prefix) => (await fetch(`${prefix}/intl/manifest.webmanifest`)).json(), PREFIX);
+const cnManifestJson = await page.evaluate(async (prefix) => (await fetch(`${prefix}/cn/manifest.webmanifest`)).json(), PREFIX);
+if (intlManifestJson.name !== "WONZ CES Raffle" || intlManifestJson.start_url !== "./" || intlManifestJson.scope !== "./") {
+  throw new Error("International manifest mismatch");
+}
+if (cnManifestJson.name !== "温致 CES 抽奖" || cnManifestJson.start_url !== "./" || cnManifestJson.scope !== "./") {
+  throw new Error("Domestic manifest mismatch");
+}
+if (intlManifestJson.theme_color !== "#051A30" || cnManifestJson.theme_color !== "#051A30") {
+  throw new Error("manifest theme");
+}
+
+const sw = await page.evaluate(async () => {
+  const reg = await navigator.serviceWorker.getRegistration();
+  if (!reg) return { ok: false, reason: "missing" };
+  const worker = reg.active || reg.waiting || reg.installing;
+  if (!worker) return { ok: false, reason: "no-worker" };
+  if (worker.state !== "activated") {
+    await new Promise((resolve) => {
+      worker.addEventListener("statechange", () => {
+        if (worker.state === "activated" || worker.state === "redundant") resolve();
+      });
+      setTimeout(resolve, 4000);
+    });
+  }
+  const cache = await caches.open("wonz-ces-raffle-v5");
+  const keys = await cache.keys();
+  return { ok: worker.state === "activated", state: worker.state, cached: keys.length };
+});
+console.log("service worker", sw);
+if (!sw.ok || sw.cached < 10) throw new Error(`Service worker not ready: ${JSON.stringify(sw)}`);
+
+if (errors.length) {
+  console.log("page errors", errors);
+  throw new Error(errors.join("\n"));
+}
+
+await writeFile(`${OUT}/result.json`, JSON.stringify({ ok: true, intlCode, sw }, null, 2));
+const video = page.video();
+await context.close();
+await browser.close();
+if (video) {
+  const videoPath = await video.path();
+  const { copyFile } = await import("node:fs/promises");
+  await copyFile(videoPath, `${ARTIFACTS}/intl_cn_win_reveal.webm`);
+}
+console.log("verification passed");
