@@ -31,7 +31,7 @@ const precache = [
   ]),
 ];
 
-const source = `const CACHE = "wonz-ces-raffle-v5";
+const source = `const CACHE = "wonz-ces-raffle-v6";
 const PRECACHE = ${JSON.stringify(precache, null, 2)};
 const ROOT = new URL("./", self.location.href);
 

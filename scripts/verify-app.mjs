@@ -142,18 +142,35 @@ if ((await page.locator("[data-pool]").count()) !== 0) throw new Error("Internat
 const theme = await page.locator('meta[name="theme-color"]').getAttribute("content");
 if (theme !== "#051A30") throw new Error(`theme-color ${theme}`);
 
+const eggCount = await page.locator(".egg").count();
+if (eggCount !== 6) throw new Error(`Expected 6 golden eggs, got ${eggCount}`);
+const intlHome = await page.locator("body").innerText();
+if (!intlHome.includes("SMASH A GOLDEN EGG") || !intlHome.includes("Tap an egg to smash")) {
+  throw new Error("International golden egg copy missing");
+}
+if (intlHome.includes("SPIN") || intlHome.includes("Spin to reveal")) {
+  throw new Error("International still shows spin-wheel copy");
+}
+const overflow = await page.evaluate(() => ({
+  scroll: document.documentElement.scrollHeight,
+  view: window.innerHeight,
+}));
+if (overflow.scroll > overflow.view + 8) {
+  throw new Error(`International home overflows vertically: ${JSON.stringify(overflow)}`);
+}
+
 await page.evaluate(() => {
-  window.__pulseSeen = false;
+  window.__smashSeen = false;
   const observer = new MutationObserver(() => {
-    if (document.body.dataset.reveal === "pulse") window.__pulseSeen = true;
+    if (document.body.dataset.reveal === "smash") window.__smashSeen = true;
   });
   observer.observe(document.body, { attributes: true, attributeFilter: ["data-reveal"] });
 });
 await page.click("#spin");
-await page.waitForFunction(() => window.__pulseSeen === true, { timeout: 15000 });
+await page.waitForFunction(() => window.__smashSeen === true, { timeout: 15000 });
 await page.waitForTimeout(80);
 await shot("02-intl-impact");
-await page.screenshot({ path: `${ARTIFACTS}/intl_winning_slice_pulse.png`, fullPage: false });
+await page.screenshot({ path: `${ARTIFACTS}/intl_golden_egg_smash.png`, fullPage: false });
 await page.waitForSelector("#result", { timeout: 5000 });
 await page.waitForTimeout(180);
 await shot("02b-intl-pop");
@@ -167,12 +184,18 @@ const winClasses = await page.evaluate(() => ({
   sheet: document.querySelector(".win-sheet")?.className ?? "",
   shockwave: document.querySelectorAll(".shockwave").length,
   shimmer: document.querySelectorAll(".shimmer").length,
+  rays: document.querySelectorAll(".god-rays").length,
+  hype: document.querySelector(".hype-banner")?.textContent ?? "",
   confettiParent: document.querySelector("#confetti")?.parentElement?.id ?? "",
 }));
 if (!winClasses.overlay.includes("win-overlay")) throw new Error("Win overlay class missing");
 if (!winClasses.sheet.includes("win-sheet")) throw new Error("Win sheet class missing");
 if (winClasses.shockwave < 2) throw new Error("Shockwave rings missing");
 if (winClasses.shimmer < 1) throw new Error("Shimmer missing on win reveal");
+if (winClasses.rays < 2) throw new Error("God rays missing");
+if (!/LUCKY HIT|SUPER LUCKY|INSANE LUCK|ULTIMATE JACKPOT/.test(winClasses.hype)) {
+  throw new Error(`International hype banner missing: ${winClasses.hype}`);
+}
 if (winClasses.confettiParent !== "result") throw new Error("Confetti is not behind the win card");
 
 const resultText = await page.locator("#result").innerText();
@@ -298,10 +321,13 @@ if (cnApple.capable !== "yes" || cnApple.status !== "black-translucent" || !cnAp
   throw new Error(`Domestic Apple install tags missing: ${JSON.stringify(cnApple)}`);
 }
 const cnHome = await page.locator("body").innerText();
-if (!cnHome.includes("开始抽奖")) throw new Error("Domestic spin label missing");
-if (cnHome.includes("SPIN") || cnHome.includes("International")) {
-  throw new Error("Domestic edition leaked English chrome");
+if (!cnHome.includes("一键砸金蛋开盲盒") || !cnHome.includes("点击任意金蛋开盲盒")) {
+  throw new Error("Domestic golden egg copy missing");
 }
+if (cnHome.includes("SPIN") || cnHome.includes("International") || cnHome.includes("转盘") || cnHome.includes("开始抽奖")) {
+  throw new Error("Domestic edition leaked English chrome or spin-wheel copy");
+}
+if ((await page.locator(".egg").count()) !== 6) throw new Error("Domestic golden eggs missing");
 
 await page.click("#spin");
 await page.waitForSelector("#result", { timeout: 15000 });
@@ -311,6 +337,9 @@ await page.screenshot({ path: `${ARTIFACTS}/cn_win_modal.png`, fullPage: false }
 await assertNoModelCodes("Domestic win modal");
 const cnResult = await page.locator("#result").innerText();
 if (!cnResult.includes("恭喜中奖")) throw new Error("Domestic win copy missing");
+if (!/手气爆棚|欧皇附体|逆天欧气|终极锦鲤/.test(cnResult)) {
+  throw new Error("Domestic hype banner missing");
+}
 if (cnResult.includes("复制折扣码") || (await page.locator("#copy-code").count()) !== 0) {
   throw new Error("Domestic win modal still shows the copy button");
 }
@@ -318,7 +347,7 @@ if ((await page.locator("#close-result").innerText()) !== "下一位访客") {
   throw new Error("Domestic next-visitor button missing");
 }
 if ((await page.locator("#discount-code").count()) === 1) {
-  if (!cnResult.includes("请现场拍照留存此折扣码") || !cnResult.includes("请引导访客拍照留存")) {
+  if (!cnResult.includes("请直接拍照留存此券码") || !cnResult.includes("请引导访客拍照留存")) {
     throw new Error("Domestic photo-save guidance missing");
   }
 }
@@ -377,7 +406,7 @@ const sw = await page.evaluate(async () => {
       setTimeout(resolve, 4000);
     });
   }
-  const cache = await caches.open("wonz-ces-raffle-v5");
+  const cache = await caches.open("wonz-ces-raffle-v6");
   const keys = await cache.keys();
   return { ok: worker.state === "activated", state: worker.state, cached: keys.length };
 });

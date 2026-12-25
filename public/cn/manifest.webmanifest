@@ -1,7 +1,7 @@
 {
   "name": "温致 CES 抽奖",
   "short_name": "温致抽奖",
-  "description": "温致 CES 展台员工抽奖转盘。",
+  "description": "温致 CES 展台员工砸金蛋抽奖。",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
