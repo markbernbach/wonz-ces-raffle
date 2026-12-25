@@ -63,6 +63,44 @@ function noiseBurst(ac: AudioContext, start: number, duration: number, gainValue
   noise.start(start);
 }
 
+export function playCharge(muted: boolean): void {
+  if (muted) return;
+  try {
+    const ac = audio();
+    if (!ac) return;
+    const now = ac.currentTime;
+    const osc = ac.createOscillator();
+    const gain = ac.createGain();
+    osc.type = "sawtooth";
+    osc.frequency.setValueAtTime(90, now);
+    osc.frequency.exponentialRampToValueAtTime(420, now + 0.52);
+    osc.connect(gain);
+    gain.connect(ac.destination);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.045, now + 0.12);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.55);
+    osc.start(now);
+    osc.stop(now + 0.56);
+    tone(ac, 660, now + 0.18, 0.18, 0.03, "sine");
+    tone(ac, 990, now + 0.34, 0.16, 0.028, "triangle");
+  } catch {
+    /* audio is optional */
+  }
+}
+
+export function playWindup(muted: boolean): void {
+  if (muted) return;
+  try {
+    const ac = audio();
+    if (!ac) return;
+    const now = ac.currentTime;
+    tone(ac, 140, now, 0.14, 0.05, "square");
+    tone(ac, 220, now + 0.04, 0.12, 0.035, "sawtooth");
+  } catch {
+    /* audio is optional */
+  }
+}
+
 export function playHit(muted: boolean, level: 1 | 2 | 3): void {
   if (muted) return;
   try {
@@ -154,6 +192,80 @@ export function playWin(muted: boolean, grand: boolean): void {
       const start = ac.currentTime + index * 0.065;
       tone(ac, freq, start, grand ? 0.46 : 0.36, grand ? 0.1 : 0.075, "sine");
       tone(ac, freq * 2, start, grand ? 0.38 : 0.3, grand ? 0.045 : 0.032, "triangle");
+    });
+  } catch {
+    /* audio is optional */
+  }
+}
+
+export function playStyleWhoosh(
+  muted: boolean,
+  style: "warp" | "fireworks" | "lightning" | "cascade",
+): void {
+  if (muted) return;
+  try {
+    const ac = audio();
+    if (!ac) return;
+    const now = ac.currentTime;
+    if (style === "warp") {
+      playWarp(false);
+      return;
+    }
+    if (style === "fireworks") {
+      noiseBurst(ac, now, 0.28, 0.08, 900);
+      tone(ac, 520, now + 0.12, 0.22, 0.05, "triangle");
+      tone(ac, 880, now + 0.28, 0.24, 0.045, "sine");
+      noiseBurst(ac, now + 0.42, 0.22, 0.07, 1400);
+      return;
+    }
+    if (style === "lightning") {
+      noiseBurst(ac, now, 0.16, 0.1, 2200);
+      tone(ac, 180, now, 0.18, 0.07, "sawtooth");
+      tone(ac, 1480, now + 0.08, 0.16, 0.05, "square");
+      noiseBurst(ac, now + 0.22, 0.18, 0.08, 1800);
+      return;
+    }
+    playCoinCascade(false);
+    tone(ac, 330, now, 0.3, 0.05, "sine");
+    tone(ac, 494, now + 0.16, 0.28, 0.045, "triangle");
+  } catch {
+    /* audio is optional */
+  }
+}
+
+export function playStyleFanfare(
+  muted: boolean,
+  style: "warp" | "fireworks" | "lightning" | "cascade",
+  grand: boolean,
+): void {
+  if (muted) return;
+  try {
+    if (style === "warp") {
+      playWarp(false);
+      playWin(false, grand);
+      playCoinCascade(false);
+      return;
+    }
+    const ac = audio();
+    if (!ac) return;
+    if (style === "fireworks") {
+      [523.25, 659.25, 783.99, 987.77, 1318.5].forEach((freq, index) => {
+        tone(ac, freq, ac.currentTime + index * 0.08, 0.28, 0.07, "triangle");
+      });
+      playCoinCascade(false);
+      return;
+    }
+    if (style === "lightning") {
+      tone(ac, 180, ac.currentTime, 0.12, 0.08, "sawtooth");
+      [659.25, 880, 1174.7, 1568].forEach((freq, index) => {
+        tone(ac, freq, ac.currentTime + 0.08 + index * 0.05, 0.22, 0.06, "square");
+      });
+      playWin(false, grand);
+      return;
+    }
+    playCoinCascade(false);
+    [392, 523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((freq, index) => {
+      tone(ac, freq, ac.currentTime + index * 0.05, 0.34, grand ? 0.08 : 0.065, "sine");
     });
   } catch {
     /* audio is optional */

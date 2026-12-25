@@ -8,7 +8,7 @@ interface Particle {
   vr: number;
   color: string;
   life: number;
-  kind: "confetti" | "coin" | "star" | "spark" | "shoot";
+  kind: "confetti" | "coin" | "star" | "spark" | "shoot" | "diamond" | "orbit";
   born: number;
   twinkle: number;
 }
@@ -32,25 +32,50 @@ function spawnWave(
   count: number,
   grand: boolean,
   born: number,
+  style: "warp" | "fireworks" | "lightning" | "cascade" = "warp",
 ): Particle[] {
   return Array.from({ length: count }, (_, index) => {
-    const fountain = index % 4 === 0;
-    const rain = !fountain && index % 3 === 0;
+    const fountain = style !== "cascade" && index % 4 === 0;
+    const rain = style === "cascade" ? index % 3 !== 0 : !fountain && index % 3 === 0;
+    const cannon = style === "cascade" && index % 3 === 0;
+    const fromLeft = cannon && index % 2 === 0;
     const kind: Particle["kind"] =
-      index % 11 === 0
-        ? "shoot"
-        : index % 7 === 0
-          ? "coin"
-          : index % 5 === 0
-            ? "star"
-            : index % 4 === 0
-              ? "spark"
-              : "confetti";
+      index % 13 === 0
+        ? "orbit"
+        : index % 9 === 0
+          ? "diamond"
+          : style === "lightning" && index % 2 === 0
+            ? "spark"
+            : style === "fireworks" && index % 4 === 0
+              ? "shoot"
+              : index % 11 === 0
+                ? "shoot"
+                : index % 7 === 0
+                  ? "coin"
+                  : index % 5 === 0
+                    ? "star"
+                    : index % 4 === 0
+                      ? "spark"
+                      : "confetti";
     return {
-      x: fountain ? width / 2 + (Math.random() - 0.5) * 40 : rain ? Math.random() * width : width / 2 + (Math.random() - 0.5) * 90,
-      y: fountain ? height + 8 : rain ? -12 - Math.random() * 50 : height * 0.34,
-      vx: fountain ? (Math.random() - 0.5) * 5.4 : rain ? (Math.random() - 0.5) * 3.8 : (Math.random() - 0.5) * 15,
-      vy: fountain ? -8 - Math.random() * 7 : rain ? 2.4 + Math.random() * 4.2 : -Math.random() * 13 - 5,
+      x: cannon
+        ? fromLeft
+          ? -8
+          : width + 8
+        : fountain
+          ? width / 2 + (Math.random() - 0.5) * 40
+          : rain
+            ? Math.random() * width
+            : width / 2 + (Math.random() - 0.5) * 90,
+      y: cannon ? height * (0.55 + Math.random() * 0.3) : fountain ? height + 8 : rain ? -12 - Math.random() * 50 : height * 0.34,
+      vx: cannon
+        ? (fromLeft ? 1 : -1) * (8 + Math.random() * 8)
+        : fountain
+          ? (Math.random() - 0.5) * 5.4
+          : rain
+            ? (Math.random() - 0.5) * 3.8
+            : (Math.random() - 0.5) * 15,
+      vy: cannon ? -6 - Math.random() * 6 : fountain ? -8 - Math.random() * 7 : rain ? 2.4 + Math.random() * 4.2 : -Math.random() * 13 - 5,
       size: kind === "coin" ? 7 + Math.random() * 6 : kind === "shoot" ? 10 + Math.random() * 8 : 4 + Math.random() * 7,
       rot: Math.random() * Math.PI,
       vr: (Math.random() - 0.5) * 0.36,
@@ -91,7 +116,11 @@ export function stopConfetti(): void {
   frame = 0;
 }
 
-export function burstConfetti(canvas: HTMLCanvasElement, grand = false): void {
+export function burstConfetti(
+  canvas: HTMLCanvasElement,
+  grand = false,
+  style: "warp" | "fireworks" | "lightning" | "cascade" = "warp",
+): void {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
   stopConfetti();
@@ -103,7 +132,7 @@ export function burstConfetti(canvas: HTMLCanvasElement, grand = false): void {
   canvas.height = Math.floor(height * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-  const particles: Particle[] = [...spawnWave(width, height, grand ? 130 : 96, grand, 0)];
+  const particles: Particle[] = [...spawnWave(width, height, grand ? 130 : 96, grand, 0, style)];
   const rings: Ring[] = [
     { radius: 12, max: Math.max(width, height) * 0.82, color: "#22E8E0", width: 3, born: 0 },
     { radius: 8, max: Math.max(width, height) * 0.68, color: "#E8A33D", width: 2.4, born: 70 },
@@ -121,7 +150,7 @@ export function burstConfetti(canvas: HTMLCanvasElement, grand = false): void {
     }
     const elapsed = now - start;
     if (elapsed - lastFountain > 280) {
-      particles.push(...spawnWave(width, height, grand ? 18 : 12, grand, elapsed));
+      particles.push(...spawnWave(width, height, grand ? 18 : 12, grand, elapsed, style));
       lastFountain = elapsed;
       if (particles.length > 260) particles.splice(0, particles.length - 220);
     }
@@ -145,12 +174,18 @@ export function burstConfetti(canvas: HTMLCanvasElement, grand = false): void {
     for (const p of particles) {
       const age = elapsed - p.born;
       if (age < 0) continue;
-      p.vy += p.kind === "spark" ? 0.05 : p.kind === "coin" && p.vy < 0 ? 0.18 : 0.12;
-      p.x += p.vx;
-      p.y += p.vy;
+      if (p.kind === "orbit") {
+        p.twinkle += 0.08;
+        p.x = width / 2 + Math.cos(p.twinkle + p.rot) * (70 + p.size * 8);
+        p.y = height * 0.38 + Math.sin(p.twinkle + p.rot) * (46 + p.size * 5);
+      } else {
+        p.vy += p.kind === "spark" ? 0.05 : p.kind === "coin" && p.vy < 0 ? 0.18 : 0.12;
+        p.x += p.vx;
+        p.y += p.vy;
+      }
       p.rot += p.vr;
       p.twinkle += 0.18;
-      if (p.y > height + 20 || p.x < -30 || p.x > width + 30) {
+      if (p.kind !== "orbit" && (p.y > height + 20 || p.x < -30 || p.x > width + 30)) {
         p.x = Math.random() * width;
         p.y = p.kind === "coin" ? height + 10 : -16;
         p.vy = p.kind === "coin" ? -7 - Math.random() * 5 : 2 + Math.random() * 3;
@@ -185,8 +220,16 @@ export function burstConfetti(canvas: HTMLCanvasElement, grand = false): void {
         ctx.beginPath();
         ctx.ellipse(0, 0, p.size * 0.42, p.size * 0.32, 0, 0, Math.PI * 2);
         ctx.fill();
-      } else if (p.kind === "star") {
+      } else if (p.kind === "star" || p.kind === "orbit") {
         drawStar(ctx, p.size * 0.7);
+      } else if (p.kind === "diamond") {
+        ctx.beginPath();
+        ctx.moveTo(0, -p.size);
+        ctx.lineTo(p.size * 0.7, 0);
+        ctx.lineTo(0, p.size);
+        ctx.lineTo(-p.size * 0.7, 0);
+        ctx.closePath();
+        ctx.fill();
       } else if (p.kind === "shoot") {
         ctx.strokeStyle = "#FFF6D2";
         ctx.lineWidth = 2;
