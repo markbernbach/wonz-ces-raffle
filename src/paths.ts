@@ -13,10 +13,20 @@ export function assetUrl(path: string): string {
 
 export function registerAppWorker(): void {
   if (!("serviceWorker" in navigator)) return;
+  let refreshing = false;
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!hadController || refreshing) return;
+    refreshing = true;
+    window.location.reload();
+  });
   const register = () => {
     const root = appRootUrl();
     const scope = root.pathname.endsWith("/") ? root.pathname : `${root.pathname}/`;
-    void navigator.serviceWorker.register(new URL("sw.js", root), { scope });
+    void navigator.serviceWorker
+      .register(new URL("sw.js", root), { scope })
+      .then((registration) => registration.update())
+      .catch(() => undefined);
   };
   if (document.readyState === "complete") register();
   else window.addEventListener("load", register);
