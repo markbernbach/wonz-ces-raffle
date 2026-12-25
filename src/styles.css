@@ -208,59 +208,6 @@ button {
   letter-spacing: 0.04em;
 }
 
-.banner {
-  margin-top: 12px;
-  display: grid;
-  grid-template-columns: 64px 1fr;
-  gap: 12px;
-  align-items: center;
-  padding: 12px;
-  border-radius: 24px;
-  background: var(--tide-lift);
-  border: 1px solid var(--horizon);
-}
-
-.banner-thumb {
-  width: 64px;
-  height: 64px;
-  border-radius: 16px;
-  overflow: hidden;
-  flex: none;
-  background: transparent;
-}
-
-.banner-thumb img,
-.banner img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center;
-  display: block;
-  border-radius: 0;
-  background: transparent;
-}
-
-.banner h1 {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 500;
-  line-height: 1.5;
-}
-
-.banner p {
-  margin: 8px 0 0;
-  color: var(--sand);
-  font-size: 12px;
-}
-
-.mantra {
-  margin: 10px 0 0;
-  text-align: center;
-  color: var(--sand);
-  font-size: 13px;
-  letter-spacing: 0.04em;
-}
-
 .stage {
   flex: 1;
   display: flex;
@@ -273,7 +220,7 @@ button {
 }
 
 .egg-hint {
-  margin: 8px 0 0;
+  margin: 0 0 10px;
   color: #e8a33d;
   font-size: 13px;
   font-weight: 600;
@@ -316,18 +263,31 @@ button {
   position: relative;
   z-index: 1;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px 10px;
   width: 100%;
+  margin: 0 auto;
+  justify-content: center;
+  justify-items: center;
+  align-items: center;
+  place-items: center;
 }
 
 .egg {
+  --egg-h: min(18.5vh, 118px);
   position: relative;
+  display: block;
+  justify-self: center;
+  align-self: center;
+  width: min(100%, calc(var(--egg-h) * 0.78));
+  max-width: 100%;
+  height: var(--egg-h);
+  margin: 0 auto;
   border: 0;
   background: transparent;
   padding: 0;
   aspect-ratio: 0.78;
-  max-height: min(18.5vh, 118px);
+  max-height: var(--egg-h);
   touch-action: manipulation;
   animation: egg-bob 2.8s ease-in-out infinite;
   appearance: none;
@@ -777,7 +737,7 @@ button {
 
 @media (max-height: 700px) {
   .egg-hint {
-    margin-top: 6px;
+    margin-bottom: 8px;
     font-size: 12px;
   }
 
@@ -790,7 +750,7 @@ button {
   }
 
   .egg {
-    max-height: min(16.5vh, 96px);
+    --egg-h: min(16.5vh, 96px);
   }
 
   .spin-btn {
