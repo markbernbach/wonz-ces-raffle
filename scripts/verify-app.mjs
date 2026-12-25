@@ -161,8 +161,10 @@ if (overflow.scroll > overflow.view + 8) {
 
 await page.evaluate(() => {
   window.__smashSeen = false;
+  window.__warpSeen = false;
   const observer = new MutationObserver(() => {
     if (document.body.dataset.reveal === "smash") window.__smashSeen = true;
+    if (document.body.dataset.reveal === "warp") window.__warpSeen = true;
   });
   observer.observe(document.body, { attributes: true, attributeFilter: ["data-reveal"] });
 });
@@ -171,7 +173,10 @@ await page.waitForFunction(() => window.__smashSeen === true, { timeout: 15000 }
 await page.waitForTimeout(80);
 await shot("02-intl-impact");
 await page.screenshot({ path: `${ARTIFACTS}/intl_golden_egg_smash.png`, fullPage: false });
-await page.waitForSelector("#result", { timeout: 5000 });
+await page.waitForFunction(() => window.__warpSeen === true, { timeout: 8000 });
+await page.waitForTimeout(120);
+await page.screenshot({ path: `${ARTIFACTS}/intl_warp_tunnel.png`, fullPage: false });
+await page.waitForSelector("#result", { timeout: 10000 });
 await page.waitForTimeout(180);
 await shot("02b-intl-pop");
 await page.waitForTimeout(700);
@@ -193,9 +198,12 @@ if (!winClasses.sheet.includes("win-sheet")) throw new Error("Win sheet class mi
 if (winClasses.shockwave < 2) throw new Error("Shockwave rings missing");
 if (winClasses.shimmer < 1) throw new Error("Shimmer missing on win reveal");
 if (winClasses.rays < 2) throw new Error("God rays missing");
-if (!/LUCKY HIT|SUPER LUCKY|INSANE LUCK|ULTIMATE JACKPOT/.test(winClasses.hype)) {
+if (!/JACKPOT LUCKY HIT|UNBELIEVABLE LUCK|INSANE LUCK|CES LEGEND/.test(winClasses.hype)) {
   throw new Error(`International hype banner missing: ${winClasses.hype}`);
 }
+if ((await page.locator(".lucky-stamp").count()) !== 1) throw new Error("Lucky stamp missing");
+if ((await page.locator(".marquee-lights span").count()) < 12) throw new Error("Marquee lights missing");
+if ((await page.locator(".prize-headline").count()) !== 1) throw new Error("Prize headline missing");
 if (winClasses.confettiParent !== "result") throw new Error("Confetti is not behind the win card");
 
 const resultText = await page.locator("#result").innerText();
@@ -337,8 +345,11 @@ await page.screenshot({ path: `${ARTIFACTS}/cn_win_modal.png`, fullPage: false }
 await assertNoModelCodes("Domestic win modal");
 const cnResult = await page.locator("#result").innerText();
 if (!cnResult.includes("恭喜中奖")) throw new Error("Domestic win copy missing");
-if (!/手气爆棚|欧皇附体|逆天欧气|终极锦鲤/.test(cnResult)) {
+if (!/逆天改命|天选之子|欧气冲天|锦鲤王/.test(cnResult)) {
   throw new Error("Domestic hype banner missing");
+}
+if ((await page.locator(".lucky-stamp").innerText()) !== "欧皇!") {
+  throw new Error("Domestic lucky stamp missing");
 }
 if (cnResult.includes("复制折扣码") || (await page.locator("#copy-code").count()) !== 0) {
   throw new Error("Domestic win modal still shows the copy button");
@@ -406,7 +417,7 @@ const sw = await page.evaluate(async () => {
       setTimeout(resolve, 4000);
     });
   }
-  const cache = await caches.open("wonz-ces-raffle-v6");
+  const cache = await caches.open("wonz-ces-raffle-v7");
   const keys = await cache.keys();
   return { ok: worker.state === "activated", state: worker.state, cached: keys.length };
 });

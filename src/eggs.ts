@@ -11,7 +11,11 @@ interface Shard {
   life: number;
 }
 
-const GOLD = ["#FFE8A3", "#F5D78E", "#D4AF37", "#E8A33D", "#B89D73", "#F2EBE0"];
+export interface SmashHooks {
+  onHit?: (level: 1 | 2 | 3) => void;
+}
+
+const GOLD = ["#FFE8A3", "#F5D78E", "#D4AF37", "#E8A33D", "#B89D73", "#F2EBE0", "#FFFFFF"];
 
 function wait(ms: number): Promise<void> {
   return new Promise((resolve) => window.setTimeout(resolve, ms));
@@ -34,16 +38,27 @@ export class GoldenEggStage {
     this.busy = false;
     this.root.classList.remove("is-smashing");
     this.root.querySelectorAll(".egg").forEach((egg) => {
-      egg.classList.remove("is-selected", "is-dimmed", "is-cracking", "is-burst", "is-hit");
+      egg.classList.remove(
+        "is-selected",
+        "is-center",
+        "is-dimmed",
+        "is-crack-1",
+        "is-crack-2",
+        "is-cracking",
+        "is-burst",
+        "is-hit",
+      );
     });
     this.root.querySelector(".smash-hammer")?.remove();
     this.root.querySelector(".smash-flash")?.remove();
+    this.root.querySelector(".smash-vortex")?.remove();
+    document.querySelector(".flashbang")?.remove();
     this.fx?.remove();
     this.fx = null;
-    document.body.classList.remove("smash-shake");
+    document.body.classList.remove("smash-shake", "smash-shake-hard", "smash-shake-mega");
   }
 
-  async smash(index: number): Promise<void> {
+  async smash(index: number, hooks: SmashHooks = {}): Promise<void> {
     if (this.busy) return;
     this.busy = true;
     const eggs = [...this.root.querySelectorAll<HTMLElement>(".egg")];
@@ -59,55 +74,82 @@ export class GoldenEggStage {
       egg.classList.toggle("is-dimmed", egg !== selected);
       egg.setAttribute("aria-disabled", "true");
     });
+    this.showVortex();
+    selected.classList.add("is-center");
 
-    await wait(220);
-    this.dropHammer(selected);
-    await wait(260);
-
-    selected.classList.add("is-hit", "is-cracking");
-    this.flash(selected);
-    this.shake();
-    this.burst(selected);
     await wait(280);
 
-    selected.classList.add("is-burst");
-    await wait(260);
+    this.strike(selected, 1);
+    selected.classList.add("is-hit", "is-crack-1");
+    this.flash(selected, false);
+    this.shake("smash-shake");
+    this.sparks(selected, 10);
+    hooks.onHit?.(1);
+    await wait(300);
+
+    this.strike(selected, 2);
+    selected.classList.remove("is-hit");
+    void selected.offsetWidth;
+    selected.classList.add("is-hit", "is-crack-2", "is-cracking");
+    this.flash(selected, false);
+    this.shake("smash-shake-hard");
+    this.sparks(selected, 18);
+    hooks.onHit?.(2);
+    await wait(320);
+
+    this.strike(selected, 3);
+    selected.classList.remove("is-hit");
+    void selected.offsetWidth;
+    selected.classList.add("is-hit", "is-burst");
+    this.flashbang();
+    this.shake("smash-shake-mega");
+    this.burst(selected);
+    hooks.onHit?.(3);
+    await wait(400);
     this.busy = false;
   }
 
-  private dropHammer(target: HTMLElement): void {
+  private showVortex(): void {
+    this.root.querySelector(".smash-vortex")?.remove();
+    const vortex = document.createElement("div");
+    vortex.className = "smash-vortex";
+    vortex.setAttribute("aria-hidden", "true");
+    this.root.append(vortex);
+  }
+
+  private strike(target: HTMLElement, level: 1 | 2 | 3): void {
     this.root.querySelector(".smash-hammer")?.remove();
     const hammer = document.createElement("div");
-    hammer.className = "smash-hammer";
+    hammer.className = `smash-hammer hit-${level}`;
     hammer.setAttribute("aria-hidden", "true");
     hammer.innerHTML = `
-      <svg viewBox="0 0 88 120" width="72" height="98">
+      <svg viewBox="0 0 88 120" width="78" height="106">
         <defs>
-          <linearGradient id="hammer-gold" x1="0" y1="0" x2="1" y2="1">
+          <linearGradient id="hammer-gold-${level}" x1="0" y1="0" x2="1" y2="1">
             <stop offset="0%" stop-color="#FFE8A3"/>
             <stop offset="45%" stop-color="#F5D78E"/>
             <stop offset="100%" stop-color="#D4AF37"/>
           </linearGradient>
         </defs>
         <rect x="38" y="38" width="12" height="74" rx="5" fill="#8A6A28"/>
-        <rect x="40" y="40" width="8" height="70" rx="4" fill="url(#hammer-gold)"/>
+        <rect x="40" y="40" width="8" height="70" rx="4" fill="url(#hammer-gold-${level})"/>
         <rect x="10" y="8" width="68" height="34" rx="8" fill="#082A4E"/>
-        <rect x="14" y="12" width="60" height="26" rx="6" fill="url(#hammer-gold)"/>
+        <rect x="14" y="12" width="60" height="26" rx="6" fill="url(#hammer-gold-${level})"/>
         <rect x="18" y="16" width="22" height="8" rx="3" fill="#FFF6D2" opacity="0.7"/>
       </svg>
     `;
     const stageBox = this.root.getBoundingClientRect();
     const eggBox = target.getBoundingClientRect();
     hammer.style.left = `${eggBox.left - stageBox.left + eggBox.width / 2}px`;
-    hammer.style.top = `${eggBox.top - stageBox.top - 18}px`;
+    hammer.style.top = `${eggBox.top - stageBox.top - 22}px`;
     this.root.append(hammer);
     requestAnimationFrame(() => hammer.classList.add("is-striking"));
   }
 
-  private flash(target: HTMLElement): void {
+  private flash(target: HTMLElement, mega: boolean): void {
     this.root.querySelector(".smash-flash")?.remove();
     const flash = document.createElement("div");
-    flash.className = "smash-flash";
+    flash.className = mega ? "smash-flash is-mega" : "smash-flash";
     flash.setAttribute("aria-hidden", "true");
     const stageBox = this.root.getBoundingClientRect();
     const eggBox = target.getBoundingClientRect();
@@ -116,49 +158,81 @@ export class GoldenEggStage {
     this.root.append(flash);
   }
 
-  private shake(): void {
-    document.body.classList.remove("smash-shake");
-    void document.body.offsetWidth;
-    document.body.classList.add("smash-shake");
-    window.setTimeout(() => document.body.classList.remove("smash-shake"), 520);
+  private flashbang(): void {
+    document.querySelector(".flashbang")?.remove();
+    const bang = document.createElement("div");
+    bang.className = "flashbang";
+    bang.setAttribute("aria-hidden", "true");
+    document.body.append(bang);
+    window.setTimeout(() => bang.remove(), 420);
   }
 
-  private burst(target: HTMLElement): void {
-    this.fx?.remove();
-    const canvas = document.createElement("canvas");
-    canvas.className = "smash-fx";
-    canvas.setAttribute("aria-hidden", "true");
-    this.root.append(canvas);
-    this.fx = canvas;
+  private shake(kind: "smash-shake" | "smash-shake-hard" | "smash-shake-mega"): void {
+    document.body.classList.remove("smash-shake", "smash-shake-hard", "smash-shake-mega");
+    void document.body.offsetWidth;
+    document.body.classList.add(kind);
+    window.setTimeout(() => document.body.classList.remove(kind), kind === "smash-shake-mega" ? 620 : 380);
+  }
 
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const width = this.root.clientWidth;
-    const height = this.root.clientHeight;
-    canvas.width = Math.floor(width * dpr);
-    canvas.height = Math.floor(height * dpr);
-    canvas.style.width = `${width}px`;
-    canvas.style.height = `${height}px`;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-    const stageBox = this.root.getBoundingClientRect();
-    const eggBox = target.getBoundingClientRect();
-    const cx = eggBox.left - stageBox.left + eggBox.width / 2;
-    const cy = eggBox.top - stageBox.top + eggBox.height / 2;
-
-    const shards: Shard[] = Array.from({ length: 28 }, (_, index) => {
-      const angle = (Math.PI * 2 * index) / 28 + Math.random() * 0.3;
-      const speed = 4.2 + Math.random() * 7.4;
+  private sparks(target: HTMLElement, count: number): void {
+    this.ensureFx();
+    const canvas = this.fx;
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !ctx) return;
+    const { cx, cy, width, height } = this.eggCenter(target);
+    const bits = Array.from({ length: count }, (_, index) => {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 2.4 + Math.random() * 5.2;
       return {
         x: cx,
         y: cy,
         vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed - 1.4,
+        vy: Math.sin(angle) * speed - 1.2,
+        life: 1,
+        color: GOLD[index % GOLD.length],
+        size: 1.6 + Math.random() * 2.4,
+      };
+    });
+    const start = performance.now();
+    const tick = (now: number) => {
+      const elapsed = now - start;
+      ctx.clearRect(0, 0, width, height);
+      for (const bit of bits) {
+        bit.vy += 0.16;
+        bit.x += bit.vx;
+        bit.y += bit.vy;
+        bit.life = Math.max(0, 1 - elapsed / 280);
+        ctx.globalAlpha = bit.life;
+        ctx.fillStyle = bit.color;
+        ctx.beginPath();
+        ctx.arc(bit.x, bit.y, bit.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      if (elapsed < 300) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+
+  private burst(target: HTMLElement): void {
+    this.ensureFx();
+    const canvas = this.fx;
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !ctx) return;
+    const { cx, cy, width, height } = this.eggCenter(target);
+
+    const shards: Shard[] = Array.from({ length: 46 }, (_, index) => {
+      const angle = (Math.PI * 2 * index) / 46 + Math.random() * 0.28;
+      const speed = 6.2 + Math.random() * 10.4;
+      return {
+        x: cx,
+        y: cy,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 2.2,
         rot: Math.random() * Math.PI,
-        vr: (Math.random() - 0.5) * 0.4,
-        w: 6 + Math.random() * 10,
-        h: 4 + Math.random() * 7,
+        vr: (Math.random() - 0.5) * 0.5,
+        w: 7 + Math.random() * 12,
+        h: 4 + Math.random() * 8,
         color: GOLD[index % GOLD.length],
         life: 1,
       };
@@ -169,27 +243,27 @@ export class GoldenEggStage {
       const elapsed = now - start;
       ctx.clearRect(0, 0, width, height);
 
-      const ringT = Math.min(1, elapsed / 520);
+      const ringT = Math.min(1, elapsed / 560);
       ctx.beginPath();
-      ctx.arc(cx, cy, 10 + ringT * Math.max(width, height) * 0.42, 0, Math.PI * 2);
-      ctx.strokeStyle = "#FFE8A3";
-      ctx.globalAlpha = (1 - ringT) * 0.9;
-      ctx.lineWidth = 3;
+      ctx.arc(cx, cy, 12 + ringT * Math.max(width, height) * 0.55, 0, Math.PI * 2);
+      ctx.strokeStyle = "#FFFFFF";
+      ctx.globalAlpha = (1 - ringT) * 0.95;
+      ctx.lineWidth = 4;
       ctx.stroke();
       ctx.beginPath();
-      ctx.arc(cx, cy, 6 + ringT * Math.max(width, height) * 0.28, 0, Math.PI * 2);
-      ctx.strokeStyle = "#E8A33D";
-      ctx.globalAlpha = (1 - ringT) * 0.7;
-      ctx.lineWidth = 2;
+      ctx.arc(cx, cy, 8 + ringT * Math.max(width, height) * 0.38, 0, Math.PI * 2);
+      ctx.strokeStyle = "#FFE8A3";
+      ctx.globalAlpha = (1 - ringT) * 0.85;
+      ctx.lineWidth = 3;
       ctx.stroke();
       ctx.globalAlpha = 1;
 
       for (const shard of shards) {
-        shard.vy += 0.18;
+        shard.vy += 0.2;
         shard.x += shard.vx;
         shard.y += shard.vy;
         shard.rot += shard.vr;
-        shard.life = Math.max(0, 1 - elapsed / 700);
+        shard.life = Math.max(0, 1 - elapsed / 780);
         ctx.save();
         ctx.translate(shard.x, shard.y);
         ctx.rotate(shard.rot);
@@ -204,10 +278,40 @@ export class GoldenEggStage {
         ctx.restore();
       }
 
-      if (elapsed < 720) requestAnimationFrame(tick);
+      if (elapsed < 800) requestAnimationFrame(tick);
       else ctx.clearRect(0, 0, width, height);
     };
     requestAnimationFrame(tick);
+  }
+
+  private ensureFx(): void {
+    if (this.fx) return;
+    const canvas = document.createElement("canvas");
+    canvas.className = "smash-fx";
+    canvas.setAttribute("aria-hidden", "true");
+    this.root.append(canvas);
+    this.fx = canvas;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const width = this.root.clientWidth;
+    const height = this.root.clientHeight;
+    canvas.width = Math.floor(width * dpr);
+    canvas.height = Math.floor(height * dpr);
+    canvas.style.width = `${width}px`;
+    canvas.style.height = `${height}px`;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  private eggCenter(target: HTMLElement): { cx: number; cy: number; width: number; height: number } {
+    const stageBox = this.root.getBoundingClientRect();
+    const eggBox = target.getBoundingClientRect();
+    return {
+      cx: eggBox.left - stageBox.left + eggBox.width / 2,
+      cy: eggBox.top - stageBox.top + eggBox.height / 2,
+      width: this.root.clientWidth,
+      height: this.root.clientHeight,
+    };
   }
 }
 
@@ -222,6 +326,7 @@ export function eggGridHtml(labelFor: (index: number) => string): string {
           <span class="egg-crack egg-crack-a"></span>
           <span class="egg-crack egg-crack-b"></span>
           <span class="egg-crack egg-crack-c"></span>
+          <span class="egg-crack egg-crack-d"></span>
           <span class="egg-q">?</span>
         </span>
       </button>
