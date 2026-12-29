@@ -1,0 +1,143 @@
+:root {
+  --deep-tide: #082a4e;
+  --warm-sand: #f2ebe0;
+  --neural-green: #08ca95;
+  --pill-shadow: 0 10px 30px rgba(2, 11, 22, 0.28);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background: var(--deep-tide);
+}
+
+#preview {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+  border: 0;
+  background: var(--deep-tide);
+}
+
+.switcher {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 20;
+  font-family: "Avenir Next", "Segoe UI", Helvetica, Arial, sans-serif;
+}
+
+.pill {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--deep-tide) 92%, black);
+  color: var(--warm-sand);
+  box-shadow: var(--pill-shadow);
+  border: 1px solid rgba(242, 235, 224, 0.16);
+  backdrop-filter: blur(14px);
+}
+
+.tab,
+.direct,
+.collapse,
+.expand {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.tab,
+.direct {
+  padding: 8px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.tab[aria-pressed="true"] {
+  background: var(--neural-green);
+  color: var(--deep-tide);
+  font-weight: 650;
+}
+
+.tab:hover,
+.direct:hover,
+.collapse:hover,
+.expand:hover {
+  filter: brightness(1.08);
+}
+
+.direct {
+  color: var(--warm-sand);
+  opacity: 0.88;
+}
+
+.collapse {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  color: var(--warm-sand);
+  font-size: 18px;
+  line-height: 1;
+}
+
+.expand {
+  display: none;
+  min-width: 52px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--deep-tide) 92%, black);
+  color: var(--warm-sand);
+  box-shadow: var(--pill-shadow);
+  border: 1px solid rgba(242, 235, 224, 0.16);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  font-weight: 650;
+}
+
+.switcher[data-collapsed="true"] .pill {
+  display: none;
+}
+
+.switcher[data-collapsed="true"] .expand {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+@media (max-width: 640px) {
+  .switcher {
+    right: 10px;
+    bottom: 10px;
+    left: 10px;
+  }
+
+  .pill {
+    justify-content: center;
+    flex-wrap: wrap;
+    border-radius: 18px;
+  }
+
+  .tab,
+  .direct {
+    padding: 8px 10px;
+    font-size: 11px;
+  }
+}

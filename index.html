@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#082A4E" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <title>WONZ Preview</title>
+    <meta
+      name="description"
+      content="Live preview of WONZ website design explorations: Oura Style and Shopify Editions."
+    />
+    <link rel="stylesheet" href="/src/preview.css" />
+  </head>
+  <body>
+    <iframe
+      id="preview"
+      title="WONZ design preview"
+      src="/oura.html"
+      referrerpolicy="no-referrer-when-downgrade"
+    ></iframe>
+
+    <div class="switcher" id="switcher" data-collapsed="false">
+      <div class="pill" role="toolbar" aria-label="Preview style switcher">
+        <button type="button" class="tab" data-style="oura" aria-pressed="true">
+          Oura Style
+        </button>
+        <button type="button" class="tab" data-style="shopify" aria-pressed="false">
+          Shopify Editions
+        </button>
+        <a class="direct" id="direct-link" href="/oura" target="_blank" rel="noopener">
+          Direct Link ↗
+        </a>
+        <button
+          type="button"
+          class="collapse"
+          id="collapse-btn"
+          aria-label="Collapse switcher"
+          title="Collapse"
+        >
+          –
+        </button>
+      </div>
+      <button
+        type="button"
+        class="expand"
+        id="expand-btn"
+        aria-label="Expand switcher"
+        title="Expand switcher"
+      >
+        WONZ
+      </button>
+    </div>
+
+    <script type="module" src="/src/preview.js"></script>
+  </body>
+</html>

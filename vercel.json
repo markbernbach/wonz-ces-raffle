@@ -1,0 +1,28 @@
+{
+  "rewrites": [
+    { "source": "/oura", "destination": "/oura.html" },
+    { "source": "/oura/", "destination": "/oura.html" },
+    { "source": "/shopify", "destination": "/shopify.html" },
+    { "source": "/shopify/", "destination": "/shopify.html" }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-cache" }
+      ]
+    },
+    {
+      "source": "/oura.html",
+      "headers": [
+        { "key": "Content-Type", "value": "text/html; charset=utf-8" }
+      ]
+    },
+    {
+      "source": "/shopify.html",
+      "headers": [
+        { "key": "Content-Type", "value": "text/html; charset=utf-8" }
+      ]
+    }
+  ]
+}
